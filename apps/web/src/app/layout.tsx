@@ -1,10 +1,28 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "ZeroCloud P2P — Zero-Storage File & Video Transfer",
+  title: "ZeroCloud — Send files of any size, peer-to-peer",
   description:
-    "Stream 10GB+ files and 4K videos directly peer-to-peer via WebRTC DataChannels and the File System Access API. Zero cloud uploads, zero database, $0 storage cost.",
+    "Stream 10GB+ files and 4K videos directly between devices over encrypted WebRTC. No uploads, no cloud storage, no size limits.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#07070b",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({
@@ -13,14 +31,20 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-zinc-950 font-sans text-zinc-100">
-        {/* Ambient radial backdrop */}
-        <div className="pointer-events-none fixed inset-0 overflow-hidden">
-          <div className="absolute -top-40 left-1/2 h-[480px] w-[780px] -translate-x-1/2 rounded-full bg-indigo-600/10 blur-[130px]" />
-          <div className="absolute bottom-0 right-0 h-[360px] w-[520px] rounded-full bg-sky-500/5 blur-[120px]" />
+    <html
+      lang="en"
+      className={`dark ${inter.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="min-h-dvh bg-[#07070b] font-sans text-zinc-100 antialiased">
+        {/* Ambient backdrop: soft aurora glows + masked engineering grid */}
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+          <div className="absolute -top-[22rem] left-1/2 h-[42rem] w-[72rem] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(99,102,241,0.22),transparent)]" />
+          <div className="absolute -right-40 top-1/3 h-[32rem] w-[32rem] rounded-full bg-[radial-gradient(closest-side,rgba(139,92,246,0.10),transparent)]" />
+          <div className="absolute -left-40 bottom-0 h-[28rem] w-[28rem] rounded-full bg-[radial-gradient(closest-side,rgba(34,211,238,0.06),transparent)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.035)_1px,transparent_1px)] bg-[size:56px_56px] [mask-image:radial-gradient(ellipse_70%_50%_at_50%_0%,black,transparent)]" />
         </div>
-        <div className="relative z-10">{children}</div>
+
+        <div className="relative z-10 flex min-h-dvh flex-col">{children}</div>
       </body>
     </html>
   );
