@@ -273,6 +273,14 @@ export function TransferWorkspace() {
     void engineRef.current?.cancelTransfer(id);
   }, []);
 
+  const handlePauseTransfer = useCallback((id: string) => {
+    engineRef.current?.pauseTransfer(id);
+  }, []);
+
+  const handleResumeTransfer = useCallback((id: string) => {
+    engineRef.current?.resumeTransfer(id);
+  }, []);
+
   const handleAcceptIncoming = useCallback(
     (id: string, mode?: TransferStorageMode) => {
       void engineRef.current?.acceptIncomingTransfer(id, mode);
@@ -424,7 +432,10 @@ export function TransferWorkspace() {
   const hasActiveTransfers = useMemo(
     () =>
       transfers.some(
-        (t) => t.status === "transferring" || t.status === "awaiting-accept"
+        (t) =>
+          t.status === "transferring" ||
+          t.status === "paused" ||
+          t.status === "awaiting-accept"
       ),
     [transfers]
   );
@@ -716,6 +727,8 @@ export function TransferWorkspace() {
                       transfer={transfer}
                       diskStreamingSupported={diskSupported}
                       onCancel={handleCancelTransfer}
+                      onPause={handlePauseTransfer}
+                      onResume={handleResumeTransfer}
                       onAcceptIncoming={handleAcceptIncoming}
                     />
                   ))}
