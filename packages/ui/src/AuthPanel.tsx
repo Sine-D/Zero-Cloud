@@ -107,10 +107,6 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
     <dialog
       ref={dialogRef}
       onClose={onClose}
-      onClick={(e) => {
-        // Light-dismiss: clicks on the ::backdrop target the <dialog> itself
-        if (e.target === e.currentTarget) onClose();
-      }}
       aria-labelledby={`${fieldPrefix}-title`}
       className="m-auto max-h-[92dvh] w-[min(92vw,420px)] overflow-visible bg-transparent p-0 text-zinc-100 backdrop:bg-black/70 backdrop:backdrop-blur-sm open:motion-safe:animate-slide-in-up"
     >
@@ -181,7 +177,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="sineth"
+                placeholder="name"
               />
             ) : null}
 
