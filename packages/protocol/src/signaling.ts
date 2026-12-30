@@ -101,7 +101,14 @@ export interface OnlineUsersSignalingMessage {
 
 export interface SendInviteSignalingMessage {
   type: "send-invite";
-  targetUserId: string;
+  targetUserId?: string;
+  targetUsername?: string;
+  roomId: string;
+}
+
+export interface InviteSentSignalingMessage {
+  type: "invite-sent";
+  targetUsername: string;
   roomId: string;
 }
 
@@ -131,6 +138,7 @@ export type SignalingMessage =
   | PresenceAuthSignalingMessage
   | OnlineUsersSignalingMessage
   | SendInviteSignalingMessage
+  | InviteSentSignalingMessage
   | InviteReceivedSignalingMessage;
 
 export function isValidRoomId(value: unknown): value is string {
@@ -305,15 +313,38 @@ export function parseSignalingMessage(raw: string): SignalingMessage | null {
       };
 
     case "send-invite":
+      if (!isValidRoomId(parsed.roomId)) {
+        return null;
+      }
       if (
-        typeof parsed.targetUserId !== "string" ||
-        !isValidRoomId(parsed.roomId)
+        typeof parsed.targetUserId !== "string" &&
+        typeof parsed.targetUsername !== "string"
       ) {
         return null;
       }
       return {
         type: "send-invite",
-        targetUserId: parsed.targetUserId,
+        targetUserId:
+          typeof parsed.targetUserId === "string"
+            ? parsed.targetUserId
+            : undefined,
+        targetUsername:
+          typeof parsed.targetUsername === "string"
+            ? parsed.targetUsername
+            : undefined,
+        roomId: parsed.roomId,
+      };
+
+    case "invite-sent":
+      if (
+        typeof parsed.targetUsername !== "string" ||
+        !isValidRoomId(parsed.roomId)
+      ) {
+        return null;
+      }
+      return {
+        type: "invite-sent",
+        targetUsername: parsed.targetUsername,
         roomId: parsed.roomId,
       };
 
