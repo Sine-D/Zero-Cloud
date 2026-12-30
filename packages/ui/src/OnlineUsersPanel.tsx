@@ -24,7 +24,7 @@ export const OnlineUsersPanel: React.FC<OnlineUsersPanelProps> = ({
   };
 
   return (
-    <section className="rounded-3xl border border-white/[0.07] bg-white/[0.02] p-5 sm:p-6">
+    <section className="flex h-full flex-col justify-between rounded-3xl border border-white/[0.08] bg-gradient-to-b from-white/[0.05] to-white/[0.015] p-5 shadow-2xl shadow-black/40 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -50,7 +50,7 @@ export const OnlineUsersPanel: React.FC<OnlineUsersPanelProps> = ({
             type="text"
             value={usernameInput}
             onChange={(e) => setUsernameInput(e.target.value)}
-            placeholder="Enter receiver username (e.g. Dinsara)"
+            placeholder="Enter receiver username"
             aria-label="Receiver username"
             className="w-full rounded-xl border border-white/10 bg-white/[0.03] py-2.5 pl-10 pr-4 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-indigo-400/60 focus:bg-white/[0.05] focus:ring-4 focus:ring-indigo-500/10"
           />
