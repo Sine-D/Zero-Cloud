@@ -26,6 +26,7 @@ export interface TransferAcceptMessage {
 export interface TransferDoneMessage {
   type: "done";
   id: string;
+  sha256?: string;
 }
 
 export interface TransferCancelMessage {
@@ -75,6 +76,8 @@ export interface TransferProgressSnapshot {
   etaSeconds: number | null;
   storageMode?: TransferStorageMode;
   largeFileWarning?: boolean;
+  verified?: boolean;
+  previewUrl?: string;
   errorMessage?: string;
   startedAt?: number;
   completedAt?: number;
@@ -169,6 +172,7 @@ export function parseDataChannelControlMessage(
       return {
         type: "done",
         id: parsed.id,
+        sha256: typeof parsed.sha256 === "string" ? parsed.sha256 : undefined,
       };
 
     case "cancel":
