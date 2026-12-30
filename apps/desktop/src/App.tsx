@@ -4,15 +4,25 @@ import { Laptop, Radio, Server, Trash2 } from "lucide-react";
 import {
   formatBytes,
   generateRoomId,
+  parseSignalingMessage,
+  serializeSignalingMessage,
+  type InviteReceivedSignalingMessage,
+  type OnlineUserSummary,
   type PeerConnectionStatus,
   type TransferProgressSnapshot,
   type TransferStorageMode,
 } from "@p2p-share/protocol";
 import {
+  AccountMenu,
+  AuthPanel,
   FileDropzone,
+  InviteToast,
+  OnlineUsersPanel,
   PeerStatusBadge,
   RoomControls,
   TransferCard,
+  type AuthMode,
+  type AuthUser,
 } from "@p2p-share/ui";
 import {
   DesktopP2PEngine,
@@ -29,9 +39,20 @@ const DEFAULT_SIGNALING_URL =
   import.meta.env.VITE_SIGNALING_URL ?? "ws://localhost:8080";
 const DEFAULT_WEB_ORIGIN =
   import.meta.env.VITE_WEB_APP_URL ?? "http://localhost:3000";
+const TOKEN_STORAGE_KEY = "zerocloud_desktop_auth_token";
+
+function toHttpBase(wsUrl: string): string {
+  return wsUrl
+    .trim()
+    .replace(/^wss:/, "https:")
+    .replace(/^ws:/, "http:")
+    .replace(/\/$/, "");
+}
 
 export function App() {
   const engineRef = useRef<DesktopP2PEngine | null>(null);
+  const presenceWsRef = useRef<WebSocket | null>(null);
+
   const [roomId, setRoomId] = useState<string | null>(null);
   const [status, setStatus] = useState<PeerConnectionStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | undefined>();
@@ -40,10 +61,20 @@ export function App() {
   const [runtimeInfo, setRuntimeInfo] = useState<DesktopRuntimeInfo | null>(null);
   const [diskSupported, setDiskSupported] = useState<boolean>(false);
 
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthMode>("login");
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [onlineUsers, setOnlineUsers] = useState<OnlineUserSummary[]>([]);
+  const [recentlyInvitedUserId, setRecentlyInvitedUserId] = useState<string | null>(null);
+  const [pendingInvite, setPendingInvite] =
+    useState<InviteReceivedSignalingMessage | null>(null);
+
   useEffect(() => {
     setDiskSupported(supportsDesktopDiskStreaming());
 
-    // Query Tauri Rust shell metadata when running inside native Tauri window
     const isTauri =
       typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
     if (isTauri) {
@@ -51,7 +82,59 @@ export function App() {
         .then((info) => setRuntimeInfo(info))
         .catch(() => undefined);
     }
+
+    const saved = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (saved) {
+      setAuthToken(saved);
+      void fetch(`${toHttpBase(DEFAULT_SIGNALING_URL)}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${saved}` },
+      })
+        .then(async (res) => {
+          if (!res.ok) throw new Error("Expired");
+          const data = (await res.json()) as { user: AuthUser };
+          setAuthUser(data.user);
+        })
+        .catch(() => {
+          window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+          setAuthToken(null);
+          setAuthUser(null);
+        });
+    }
   }, []);
+
+  useEffect(() => {
+    if (!authToken || !authUser) {
+      presenceWsRef.current?.close();
+      presenceWsRef.current = null;
+      setOnlineUsers([]);
+      return;
+    }
+
+    const ws = new WebSocket(signalingUrl);
+    presenceWsRef.current = ws;
+
+    ws.onopen = () => {
+      ws.send(serializeSignalingMessage({ type: "auth", token: authToken }));
+    };
+
+    ws.onmessage = (event) => {
+      if (typeof event.data !== "string") return;
+      const msg = parseSignalingMessage(event.data);
+      if (!msg) return;
+      if (msg.type === "online-users") {
+        setOnlineUsers(msg.users);
+      } else if (msg.type === "invite-received") {
+        setPendingInvite(msg);
+      }
+    };
+
+    return () => {
+      ws.close();
+      if (presenceWsRef.current === ws) {
+        presenceWsRef.current = null;
+      }
+    };
+  }, [authToken, authUser, signalingUrl]);
 
   useEffect(() => {
     const engine = new DesktopP2PEngine({
@@ -72,15 +155,6 @@ export function App() {
     };
   }, []);
 
-  const handleCreateRoom = useCallback(() => {
-    const engine = engineRef.current;
-    if (!engine) return;
-    engine.setSignalingUrl(signalingUrl);
-    const id = generateRoomId();
-    setRoomId(id);
-    engine.connect(id);
-  }, [signalingUrl]);
-
   const handleJoinRoom = useCallback(
     (targetRoomId: string) => {
       const engine = engineRef.current;
@@ -91,6 +165,10 @@ export function App() {
     },
     [signalingUrl]
   );
+
+  const handleCreateRoom = useCallback(() => {
+    handleJoinRoom(generateRoomId());
+  }, [handleJoinRoom]);
 
   const handleLeaveRoom = useCallback(() => {
     engineRef.current?.disconnect();
@@ -117,6 +195,119 @@ export function App() {
     engineRef.current?.clearCompletedTransfers();
   }, []);
 
+  const openAuthModal = useCallback((mode: AuthMode) => {
+    setAuthError(null);
+    setAuthMode(mode);
+    setAuthOpen(true);
+  }, []);
+
+  const handleLogin = useCallback(
+    async (identifier: string, password: string) => {
+      setAuthSubmitting(true);
+      setAuthError(null);
+      try {
+        const res = await fetch(`${toHttpBase(signalingUrl)}/api/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ identifier, password }),
+        });
+        const data = (await res.json()) as {
+          user?: AuthUser;
+          token?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.user || !data.token) {
+          throw new Error(data.error ?? "Login failed.");
+        }
+        window.localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+        setAuthToken(data.token);
+        setAuthUser(data.user);
+        setAuthOpen(false);
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : "Login failed.");
+      } finally {
+        setAuthSubmitting(false);
+      }
+    },
+    [signalingUrl]
+  );
+
+  const handleRegister = useCallback(
+    async (username: string, email: string, password: string) => {
+      setAuthSubmitting(true);
+      setAuthError(null);
+      try {
+        const res = await fetch(
+          `${toHttpBase(signalingUrl)}/api/auth/register`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, email, password }),
+          }
+        );
+        const data = (await res.json()) as {
+          user?: AuthUser;
+          token?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.user || !data.token) {
+          throw new Error(data.error ?? "Registration failed.");
+        }
+        window.localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+        setAuthToken(data.token);
+        setAuthUser(data.user);
+        setAuthOpen(false);
+      } catch (err) {
+        setAuthError(
+          err instanceof Error ? err.message : "Registration failed."
+        );
+      } finally {
+        setAuthSubmitting(false);
+      }
+    },
+    [signalingUrl]
+  );
+
+  const handleLogout = useCallback(() => {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setAuthToken(null);
+    setAuthUser(null);
+    setPendingInvite(null);
+  }, []);
+
+  const handleSendDirectInvite = useCallback(
+    (targetUserId: string) => {
+      const targetRoom = roomId ?? generateRoomId();
+      if (!roomId) {
+        handleJoinRoom(targetRoom);
+      }
+      const ws = presenceWsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          serializeSignalingMessage({
+            type: "send-invite",
+            targetUserId,
+            roomId: targetRoom,
+          })
+        );
+        setRecentlyInvitedUserId(targetUserId);
+        setTimeout(() => {
+          setRecentlyInvitedUserId((prev) =>
+            prev === targetUserId ? null : prev
+          );
+        }, 2500);
+      }
+    },
+    [roomId, handleJoinRoom]
+  );
+
+  const handleAcceptInvite = useCallback(() => {
+    if (!pendingInvite) return;
+    const nextRoom = pendingInvite.roomId;
+    setPendingInvite(null);
+    handleJoinRoom(nextRoom);
+  }, [pendingInvite, handleJoinRoom]);
+
   const shareUrl = useMemo(() => {
     if (!roomId) return null;
     const base = DEFAULT_WEB_ORIGIN.replace(/\/$/, "");
@@ -140,128 +331,158 @@ export function App() {
   );
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-zinc-950 text-zinc-100">
-      <div className="pointer-events-none fixed inset-0">
-        <div className="absolute -top-36 left-1/2 h-[420px] w-[700px] -translate-x-1/2 rounded-full bg-indigo-600/10 blur-[120px]" />
+    <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-[#07070b] text-zinc-100">
+      {/* Ambient Aurora + Grid Backdrop */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -top-72 left-1/2 h-[38rem] w-[66rem] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(99,102,241,0.22),transparent)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:56px_56px] [mask-image:radial-gradient(ellipse_70%_50%_at_50%_0%,black,transparent)]" />
       </div>
 
-      <main className="relative z-10 mx-auto flex min-h-screen max-w-5xl flex-col justify-between px-5 py-7">
-        <div className="space-y-6">
-          {/* Desktop Window Header */}
-          <header className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-500/40 bg-indigo-500/15">
-                <Radio className="h-5 w-5 text-indigo-400" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-lg font-bold tracking-tight text-zinc-100">
-                    ZeroCloud <span className="text-indigo-400">Desktop</span>
-                  </h1>
-                  <span className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300">
-                    <Laptop className="h-3 w-3 text-indigo-400" />
-                    {runtimeInfo
-                      ? `Tauri v2 · ${runtimeInfo.os}/${runtimeInfo.arch}`
-                      : "Tauri v2 Companion"}
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-400">
-                  Interoperable with Web Browser peers over shared WebRTC protocol
-                </p>
-              </div>
+      {/* Top Glass Header */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#07070b]/75 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow ring-1 ring-white/20">
+              <Radio className="h-4 w-4" />
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-base font-semibold tracking-tight text-white">
+                ZeroCloud
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                <Laptop className="h-3 w-3 text-indigo-300" />
+                {runtimeInfo
+                  ? `${runtimeInfo.os}/${runtimeInfo.arch}`
+                  : "Desktop"}
+              </span>
             </div>
+          </div>
 
-            {/* Editable Signaling Endpoint when not in an active room */}
-            <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/80 px-3 py-1.5">
-              <Server className="h-3.5 w-3.5 text-zinc-400" />
-              <label htmlFor="signaling-url" className="text-[11px] text-zinc-400">
-                Signaling:
-              </label>
+          <div className="flex items-center gap-2.5">
+            <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 md:flex">
+              <Server className="h-3.5 w-3.5 text-zinc-500" />
               <input
-                id="signaling-url"
                 type="text"
                 disabled={Boolean(roomId)}
                 value={signalingUrl}
                 onChange={(e) => setSignalingUrl(e.target.value)}
-                className="w-44 bg-transparent font-mono text-xs text-zinc-200 outline-none disabled:opacity-60"
+                aria-label="Signaling WebSocket URL"
+                className="w-40 bg-transparent font-mono text-xs text-zinc-300 outline-none disabled:opacity-60"
               />
             </div>
-          </header>
 
-          {/* Status Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 px-5 py-3.5">
-            <PeerStatusBadge
-              status={status}
-              errorMessage={errorMessage}
-              diskStreamingSupported={diskSupported}
-            />
+            <PeerStatusBadge status={status} variant="compact" />
 
-            {totalBytes > 0 ? (
-              <div className="font-mono text-xs text-zinc-400">
-                Streamed:{" "}
-                <span className="font-semibold text-zinc-200">
-                  {formatBytes(totalBytes)}
-                </span>
-              </div>
-            ) : null}
+            {authUser ? (
+              <AccountMenu user={authUser} onLogout={handleLogout} />
+            ) : (
+              <button
+                type="button"
+                onClick={() => openAuthModal("login")}
+                className="rounded-full border border-white/15 bg-white/[0.05] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/[0.1]"
+              >
+                Sign in
+              </button>
+            )}
           </div>
+        </div>
+      </header>
 
-          {/* Shared UI Room Controls */}
-          <RoomControls
-            roomId={roomId}
-            shareUrl={shareUrl}
-            onCreateRoom={handleCreateRoom}
-            onJoinRoom={handleJoinRoom}
-            onLeaveRoom={handleLeaveRoom}
+      <main className="relative z-10 mx-auto w-full max-w-5xl flex-1 space-y-6 px-5 py-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <PeerStatusBadge
+            status={status}
+            errorMessage={errorMessage}
+            diskStreamingSupported={diskSupported}
           />
-
-          {/* Shared UI Multi-File Dropzone */}
-          {roomId ? (
-            <FileDropzone
-              connectionStatus={status}
-              onFilesSelected={handleFilesSelected}
-            />
-          ) : null}
-
-          {/* Shared UI Live Transfer Cards */}
-          {transfers.length > 0 ? (
-            <section className="space-y-3">
-              <div className="flex items-center justify-between px-1">
-                <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
-                  Transfers ({transfers.length})
-                </h3>
-                {hasFinished ? (
-                  <button
-                    type="button"
-                    onClick={handleClearCompleted}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Clear finished
-                  </button>
-                ) : null}
-              </div>
-
-              <div className="space-y-3">
-                {transfers.map((item) => (
-                  <TransferCard
-                    key={item.id}
-                    transfer={item}
-                    diskStreamingSupported={diskSupported}
-                    onCancel={handleCancelTransfer}
-                    onAcceptIncoming={handleAcceptIncoming}
-                  />
-                ))}
-              </div>
-            </section>
+          {totalBytes > 0 ? (
+            <div className="rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1 font-mono text-xs text-zinc-400">
+              Streamed{" "}
+              <span className="font-semibold text-white">
+                {formatBytes(totalBytes)}
+              </span>
+            </div>
           ) : null}
         </div>
 
-        <footer className="mt-10 border-t border-zinc-900 pt-4 text-center text-xs text-zinc-500">
-          ZeroCloud P2P Desktop Companion · Powered by Tauri v2, Rust, React &amp;{" "}
-          <code className="font-mono">@p2p-share/protocol</code>
-        </footer>
+        <RoomControls
+          roomId={roomId}
+          shareUrl={shareUrl}
+          connectionStatus={status}
+          onCreateRoom={handleCreateRoom}
+          onJoinRoom={handleJoinRoom}
+          onLeaveRoom={handleLeaveRoom}
+        />
+
+        {authUser ? (
+          <OnlineUsersPanel
+            currentUserId={authUser.userId}
+            users={onlineUsers}
+            layout="grid"
+            recentlyInvitedUserId={recentlyInvitedUserId}
+            onSendDirectInvite={handleSendDirectInvite}
+          />
+        ) : null}
+
+        {roomId ? (
+          <FileDropzone
+            connectionStatus={status}
+            diskStreamingSupported={diskSupported}
+            onFilesSelected={handleFilesSelected}
+          />
+        ) : null}
+
+        {transfers.length > 0 ? (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400">
+                Transfers ({transfers.length})
+              </h3>
+              {hasFinished ? (
+                <button
+                  type="button"
+                  onClick={handleClearCompleted}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Clear finished
+                </button>
+              ) : null}
+            </div>
+
+            <div className="space-y-3">
+              {transfers.map((item) => (
+                <TransferCard
+                  key={item.id}
+                  transfer={item}
+                  diskStreamingSupported={diskSupported}
+                  onCancel={handleCancelTransfer}
+                  onAcceptIncoming={handleAcceptIncoming}
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
       </main>
+
+      <AuthPanel
+        open={authOpen}
+        onClose={() => setAuthOpen(false)}
+        initialMode={authMode}
+        isSubmitting={authSubmitting}
+        errorMessage={authError}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+      />
+
+      {pendingInvite ? (
+        <InviteToast
+          fromUsername={pendingInvite.fromUsername}
+          roomId={pendingInvite.roomId}
+          onAccept={handleAcceptInvite}
+          onDecline={() => setPendingInvite(null)}
+        />
+      ) : null}
     </div>
   );
 }
