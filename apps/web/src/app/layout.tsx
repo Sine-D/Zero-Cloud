@@ -15,7 +15,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ZeroCloud — Send files of any size, peer-to-peer",
+  title: "Zero Cloud",
   description:
     "Stream 10GB+ files and 4K videos directly between devices over encrypted WebRTC. No uploads, no cloud storage, no size limits.",
 };
