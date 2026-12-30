@@ -65,7 +65,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
       </button>
 
       {open ? (
-        <div className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e14]/95 shadow-2xl shadow-black/70 backdrop-blur-xl motion-safe:animate-fade-in-up">
+        <div className="absolute left-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e14]/95 shadow-2xl shadow-black/70 backdrop-blur-xl motion-safe:animate-fade-in-up">
           <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
             <span className="text-xs font-semibold text-white">
               Incoming Requests
