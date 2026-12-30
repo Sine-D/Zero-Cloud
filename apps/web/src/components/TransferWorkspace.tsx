@@ -54,30 +54,30 @@ const ARCHITECTURE_PILLARS = [
   {
     icon: SpeedBoltIcon,
     tone: "text-indigo-300 bg-indigo-500/10 ring-indigo-400/20",
-    title: "Zero Cloud Bottleneck",
+    title: "Direct & Fast",
     description:
-      "Bytes stream straight peer-to-peer at full LAN or ISP line speed — never uploaded to S3 or intermediate buckets.",
+      "Files go straight from your device to your peer at full Wi-Fi or internet speed — no waiting for cloud uploads.",
   },
   {
     icon: DiskStreamIcon,
     tone: "text-emerald-300 bg-emerald-500/10 ring-emerald-400/20",
-    title: "Zero-RAM Disk Stream",
+    title: "Saves Straight to Disk",
     description:
-      "Incoming 64 KB chunks flush directly to disk via FileSystemWritableFileStream without bloating browser memory.",
+      "Received files write directly to your storage as they arrive, keeping your browser fast and memory free.",
   },
   {
     icon: BackpressureChipIcon,
     tone: "text-sky-300 bg-sky-500/10 ring-sky-400/20",
-    title: "4 MB SCTP Backpressure",
+    title: "Built for 10GB+ Files",
     description:
-      "Deterministic bufferedAmount flow control pauses above 4 MB and resumes at 512 KB for rock-solid 10GB+ 4K transfers.",
+      "Send full 4K videos, project folders, and huge archives smoothly without browser crashes or file size limits.",
   },
   {
     icon: ShieldLockIcon,
     tone: "text-violet-300 bg-violet-500/10 ring-violet-400/20",
-    title: "End-to-End DTLS 1.3",
+    title: "Private & Encrypted",
     description:
-      "Mandatory WebRTC transport encryption. Our stateless signaling server relays only SDP & ICE handshake frames.",
+      "Every transfer is end-to-end encrypted between you and your receiver. Nothing is ever saved on any server.",
   },
 ] as const;
 
