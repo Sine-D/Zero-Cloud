@@ -34,11 +34,23 @@ export interface TransferCancelMessage {
   id: string;
 }
 
+export interface TransferPauseMessage {
+  type: "pause";
+  id: string;
+}
+
+export interface TransferResumeMessage {
+  type: "resume";
+  id: string;
+}
+
 export type DataChannelControlMessage =
   | TransferMetaMessage
   | TransferAcceptMessage
   | TransferDoneMessage
-  | TransferCancelMessage;
+  | TransferCancelMessage
+  | TransferPauseMessage
+  | TransferResumeMessage;
 
 export type PeerConnectionStatus =
   | "idle"
@@ -56,6 +68,7 @@ export type TransferStatus =
   | "queued"
   | "awaiting-accept"
   | "transferring"
+  | "paused"
   | "completed"
   | "cancelled"
   | "error";
@@ -178,6 +191,18 @@ export function parseDataChannelControlMessage(
     case "cancel":
       return {
         type: "cancel",
+        id: parsed.id,
+      };
+
+    case "pause":
+      return {
+        type: "pause",
+        id: parsed.id,
+      };
+
+    case "resume":
+      return {
+        type: "resume",
         id: parsed.id,
       };
 
