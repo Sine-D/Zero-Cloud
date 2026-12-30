@@ -128,8 +128,12 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
             <X className="h-4 w-4" />
           </button>
 
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow ring-1 ring-white/20">
-            <Radio className="h-5 w-5" />
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] p-2">
+            <img
+              src="/logo.png"
+              alt="Zero Cloud"
+              className="h-full w-full object-contain"
+            />
           </span>
 
           <h2 id={`${fieldPrefix}-title`} className="mt-5 text-xl font-semibold tracking-tight text-white">
