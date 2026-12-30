@@ -115,10 +115,15 @@ export function TransferWorkspace() {
   const [pendingInvite, setPendingInvite] =
     useState<InviteReceivedSignalingMessage | null>(null);
 
-  // Detect browser File System Access API capability & restore saved auth session
+  // Detect browser File System Access API capability, pre-warm backend & restore auth session
   useEffect(() => {
     setDiskSupported(supportsDirectDiskStreaming());
     setOrigin(window.location.origin);
+
+    // Pre-warm signaling server TLS/connection on page load
+    void fetch(`${getSignalingHttpBase()}/health`, { keepalive: true }).catch(
+      () => undefined
+    );
 
     const savedToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
     if (savedToken) {
@@ -166,6 +171,9 @@ export function TransferWorkspace() {
           type: "success",
           message: `Invite sent to @${msg.targetUsername}!`,
         });
+        if (engineRef.current?.getRoomId() !== msg.roomId) {
+          joinOrStartRoom(msg.roomId, "sender");
+        }
       } else if (msg.type === "error") {
         setInviteFeedback({
           type: "error",
@@ -354,9 +362,6 @@ export function TransferWorkspace() {
     (targetUsername: string) => {
       setInviteFeedback(null);
       const targetRoomId = roomId ?? generateRoomId();
-      if (!roomId) {
-        joinOrStartRoom(targetRoomId, "sender");
-      }
       const ws = presenceWsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(
@@ -373,7 +378,7 @@ export function TransferWorkspace() {
         });
       }
     },
-    [roomId, joinOrStartRoom]
+    [roomId]
   );
 
   const handleAcceptInvite = useCallback(() => {
