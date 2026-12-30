@@ -4,14 +4,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
-  Cpu,
-  HardDrive,
-  Lock,
   Radio,
   ShieldCheck,
   Trash2,
   Users,
-  Zap,
 } from "lucide-react";
 import {
   formatBytes,
@@ -28,12 +24,16 @@ import {
 import {
   AccountMenu,
   AuthPanel,
+  BackpressureChipIcon,
   CreatorCreditFooter,
+  DiskStreamIcon,
   FileDropzone,
   InviteToast,
   OnlineUsersPanel,
   PeerStatusBadge,
   RoomControls,
+  ShieldLockIcon,
+  SpeedBoltIcon,
   TransferCard,
   type AuthMode,
   type AuthUser,
@@ -52,28 +52,28 @@ function getSignalingHttpBase(): string {
 
 const ARCHITECTURE_PILLARS = [
   {
-    icon: Zap,
+    icon: SpeedBoltIcon,
     tone: "text-indigo-300 bg-indigo-500/10 ring-indigo-400/20",
     title: "Zero Cloud Bottleneck",
     description:
       "Bytes stream straight peer-to-peer at full LAN or ISP line speed — never uploaded to S3 or intermediate buckets.",
   },
   {
-    icon: HardDrive,
+    icon: DiskStreamIcon,
     tone: "text-emerald-300 bg-emerald-500/10 ring-emerald-400/20",
     title: "Zero-RAM Disk Stream",
     description:
       "Incoming 64 KB chunks flush directly to disk via FileSystemWritableFileStream without bloating browser memory.",
   },
   {
-    icon: Cpu,
+    icon: BackpressureChipIcon,
     tone: "text-sky-300 bg-sky-500/10 ring-sky-400/20",
     title: "4 MB SCTP Backpressure",
     description:
       "Deterministic bufferedAmount flow control pauses above 4 MB and resumes at 512 KB for rock-solid 10GB+ 4K transfers.",
   },
   {
-    icon: Lock,
+    icon: ShieldLockIcon,
     tone: "text-violet-300 bg-violet-500/10 ring-violet-400/20",
     title: "End-to-End DTLS 1.3",
     description:
@@ -387,16 +387,15 @@ export function TransferWorkspace() {
               roomId ? "cursor-pointer" : "cursor-default"
             }`}
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow ring-1 ring-white/20">
-              <Radio className="h-4 w-4" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] p-1.5">
+              <img
+                src="/logo.png"
+                alt="Zero Cloud"
+                className="h-full w-full object-contain"
+              />
             </span>
-            <span className="flex items-center gap-2">
-              <span className="text-base font-semibold tracking-tight text-white">
-                ZeroCloud
-              </span>
-              <span className="rounded-full border border-indigo-400/25 bg-indigo-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
-                P2P
-              </span>
+            <span className="text-base font-semibold tracking-tight text-white">
+              Zero Cloud
             </span>
           </button>
 
