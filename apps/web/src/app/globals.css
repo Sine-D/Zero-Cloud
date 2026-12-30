@@ -7,7 +7,16 @@
     color-scheme: dark;
   }
 
+  html {
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
+
   body {
-    @apply bg-zinc-950 text-zinc-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200;
+    @apply bg-[#07070b] text-zinc-100 antialiased;
+    font-feature-settings: "cv11", "ss01", "ss03";
+  }
+
+  ::selection {
+    @apply bg-indigo-500/30 text-white;
   }
 }
