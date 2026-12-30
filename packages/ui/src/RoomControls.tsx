@@ -3,19 +3,24 @@ import {
   ArrowRight,
   Check,
   Copy,
+  Hash,
+  Laptop,
   Link2,
   LogOut,
+  Monitor,
   Plus,
   QrCode,
   Sparkles,
   X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { isValidRoomId } from "@p2p-share/protocol";
+import { isValidRoomId, type PeerConnectionStatus } from "@p2p-share/protocol";
 
 export interface RoomControlsProps {
   roomId: string | null;
   shareUrl: string | null;
+  /** Drives the live connection visualizer inside the active room card. */
+  connectionStatus?: PeerConnectionStatus;
   onCreateRoom: () => void;
   onJoinRoom: (roomId: string) => void;
   onLeaveRoom: () => void;
@@ -44,9 +49,91 @@ function extractRoomCode(rawInput: string): string {
   return trimmed;
 }
 
+const LINK_COPY: Record<PeerConnectionStatus, string> = {
+  idle: "Not connected",
+  waiting: "Waiting for someone to join…",
+  connecting: "Negotiating a secure direct path…",
+  connected: "Direct encrypted link established",
+  disconnected: "Peer disconnected — waiting for them to return",
+  error: "Connection failed",
+};
+
+const LINK_TONE: Record<PeerConnectionStatus, string> = {
+  idle: "text-zinc-500",
+  waiting: "text-amber-200/90",
+  connecting: "text-sky-200",
+  connected: "text-emerald-300",
+  disconnected: "text-zinc-400",
+  error: "text-rose-300",
+};
+
+interface DeviceNodeProps {
+  label: string;
+  icon: React.ReactNode;
+  active: boolean;
+  pulsing?: boolean;
+}
+
+const DeviceNode: React.FC<DeviceNodeProps> = ({ label, icon, active, pulsing = false }) => (
+  <div className="flex flex-col items-center gap-2">
+    <span className="relative flex h-12 w-12 items-center justify-center">
+      {pulsing ? (
+        <span className="absolute inset-0 rounded-2xl border border-amber-300/40 motion-safe:animate-pulse-ring" />
+      ) : null}
+      <span
+        className={`relative flex h-12 w-12 items-center justify-center rounded-2xl ring-1 ring-inset transition-all duration-500 ${
+          active
+            ? "bg-gradient-to-br from-indigo-500/25 to-violet-500/10 text-indigo-100 ring-indigo-400/30"
+            : "bg-white/[0.03] text-zinc-500 ring-white/10"
+        }`}
+      >
+        {icon}
+      </span>
+    </span>
+    <span className="text-[11px] font-medium text-zinc-400">{label}</span>
+  </div>
+);
+
+const ConnectionVisualizer: React.FC<{ status: PeerConnectionStatus }> = ({ status }) => {
+  const connected = status === "connected";
+  const connecting = status === "connecting";
+
+  return (
+    <div className="mt-5 rounded-2xl border border-white/[0.06] bg-black/25 px-4 py-5 sm:px-6">
+      <div className="flex items-center gap-3 sm:gap-4">
+        <DeviceNode label="You" icon={<Monitor className="h-5 w-5" />} active />
+
+        <div className="relative -mt-6 h-[2px] flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+          {connected ? (
+            <span className="absolute inset-0 bg-gradient-to-r from-emerald-400 via-cyan-300 to-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.7)]" />
+          ) : null}
+          {connecting ? (
+            <span className="absolute inset-y-0 left-0 w-1/4 bg-gradient-to-r from-transparent via-sky-300 to-transparent motion-safe:animate-flow" />
+          ) : null}
+          {!connected && !connecting ? (
+            <span className="absolute inset-0 bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.18)_0_6px,transparent_6px_12px)]" />
+          ) : null}
+        </div>
+
+        <DeviceNode
+          label="Peer"
+          icon={<Laptop className="h-5 w-5" />}
+          active={connected || connecting}
+          pulsing={status === "waiting"}
+        />
+      </div>
+
+      <p className={`mt-3 text-center text-xs font-medium ${LINK_TONE[status]}`}>
+        {LINK_COPY[status]}
+      </p>
+    </div>
+  );
+};
+
 export const RoomControls: React.FC<RoomControlsProps> = ({
   roomId,
   shareUrl,
+  connectionStatus = "waiting",
   onCreateRoom,
   onJoinRoom,
   onLeaveRoom,
@@ -72,9 +159,7 @@ export const RoomControls: React.FC<RoomControlsProps> = ({
     e.preventDefault();
     const extracted = extractRoomCode(joinInput);
     if (!isValidRoomId(extracted)) {
-      setJoinError(
-        "Enter a valid room code (4–64 letters, numbers, hyphens) or paste a share link."
-      );
+      setJoinError("That doesn't look like a valid room code or link.");
       return;
     }
     setJoinError(null);
@@ -82,208 +167,208 @@ export const RoomControls: React.FC<RoomControlsProps> = ({
     onJoinRoom(extracted);
   };
 
+  // ---------------------------------------------------------------------------
+  // Idle state: unified launch card (Create ⟷ Join)
+  // ---------------------------------------------------------------------------
   if (!roomId) {
     return (
-      <div className="grid gap-6 md:grid-cols-2">
-        {/* Create Instant Room Card */}
-        <div className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-6 backdrop-blur-md transition-all hover:border-indigo-500/40">
-          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-indigo-500/10 blur-3xl transition-opacity group-hover:opacity-100" />
+      <section className="rounded-[28px] border border-white/[0.08] bg-gradient-to-b from-white/[0.06] to-white/[0.01] p-2 shadow-2xl shadow-black/50">
+        <div className="grid gap-2 md:grid-cols-2">
+          {/* Create */}
+          <div className="relative flex flex-col overflow-hidden rounded-[22px] bg-gradient-to-br from-indigo-600/25 via-violet-600/10 to-transparent p-6 ring-1 ring-inset ring-indigo-400/20 sm:p-7">
+            <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-indigo-500/25 blur-3xl" />
 
-          <div>
-            <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500/30 bg-indigo-500/15 text-indigo-400">
+            <span className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow ring-1 ring-white/20">
               <Sparkles className="h-5 w-5" />
-            </div>
-            <h2 className="text-lg font-semibold text-zinc-100">
-              Start an Instant Transfer Room
-            </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">
-              Generate an ephemeral 1-to-1 room link. Stream 10GB+ 4K videos and
-              archives directly device-to-device with zero cloud uploads.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onCreateRoom}
-            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition-all hover:bg-indigo-500 active:scale-[0.99]"
-          >
-            <Plus className="h-4 w-4" />
-            Create Room
-          </button>
-        </div>
-
-        {/* Join Existing Room Card */}
-        <form
-          onSubmit={handleJoinSubmit}
-          className="flex flex-col justify-between rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-6 backdrop-blur-md transition-all hover:border-zinc-700"
-        >
-          <div>
-            <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-700/80 bg-zinc-800/80 text-zinc-300">
-              <Link2 className="h-5 w-5" />
-            </div>
-            <h2 className="text-lg font-semibold text-zinc-100">
-              Join a Peer&apos;s Room
-            </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">
-              Connect from any browser or the Tauri Desktop companion app using
-              a room code or share link.
-            </p>
-
-            <div className="mt-4">
-              <label htmlFor="join-room-input" className="sr-only">
-                Room Code or Share Link
-              </label>
-              <input
-                id="join-room-input"
-                type="text"
-                value={joinInput}
-                onChange={(e) => {
-                  setJoinInput(e.target.value);
-                  if (joinError) setJoinError(null);
-                }}
-                placeholder="Paste room code (e.g. k7m4-p9x2) or link..."
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950/80 px-4 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition-colors focus:border-indigo-500"
-              />
-              {joinError ? (
-                <p className="mt-1.5 text-xs text-rose-400">{joinError}</p>
-              ) : null}
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={!joinInput.trim()}
-            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-5 py-3 text-sm font-semibold text-zinc-100 transition-all hover:border-zinc-600 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Join Room
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        </form>
-      </div>
-    );
-  }
-
-  const displayShareValue = shareUrl ?? roomId;
-
-  return (
-    <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/65 p-5 backdrop-blur-md">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        {/* Room Code & Share Link */}
-        <div className="flex flex-1 flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-              Active Room
             </span>
+            <h2 className="relative mt-5 text-lg font-semibold tracking-tight text-white">
+              Start a new room
+            </h2>
+            <p className="relative mt-1.5 text-sm leading-relaxed text-zinc-300/80">
+              Get a private, single-use link. Anyone who opens it connects
+              straight to your device.
+            </p>
+
             <button
               type="button"
-              onClick={() => void handleCopy(roomId, "code")}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 font-mono text-xs font-semibold text-indigo-300 transition-colors hover:bg-indigo-500/20"
-              title="Copy room code"
+              onClick={onCreateRoom}
+              className="group/btn relative mt-6 inline-flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-3 text-sm font-semibold text-white shadow-glow transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 active:scale-[0.99] md:mt-auto"
             >
-              <span>{roomId}</span>
-              {copiedTarget === "code" ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <Copy className="h-3 w-3 opacity-75" />
-              )}
+              <Plus className="h-4 w-4" />
+              Create room
+              <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" />
             </button>
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="flex flex-1 items-center gap-2 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2.5">
-              <Link2 className="h-4 w-4 shrink-0 text-zinc-500" />
-              <span className="truncate font-mono text-xs text-zinc-300">
-                {displayShareValue}
-              </span>
+          {/* Join */}
+          <form
+            onSubmit={handleJoinSubmit}
+            className="flex flex-col rounded-[22px] bg-zinc-950/60 p-6 ring-1 ring-inset ring-white/[0.06] sm:p-7"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/[0.05] text-zinc-200 ring-1 ring-inset ring-white/10">
+              <Link2 className="h-5 w-5" />
+            </span>
+            <h2 className="mt-5 text-lg font-semibold tracking-tight text-white">
+              Join with a code
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">
+              Paste a room code or invite link from the web or desktop app.
+            </p>
+
+            <div className="mt-6 md:mt-auto">
+              <label htmlFor="join-room-input" className="sr-only">
+                Room code or invite link
+              </label>
+              <div className="relative">
+                <Hash className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  id="join-room-input"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={joinInput}
+                  onChange={(e) => {
+                    setJoinInput(e.target.value);
+                    if (joinError) setJoinError(null);
+                  }}
+                  placeholder="k7m4-p9x2 or paste link"
+                  aria-invalid={joinError ? true : undefined}
+                  aria-describedby={joinError ? "join-room-error" : undefined}
+                  className="w-full rounded-xl border border-white/10 bg-white/[0.03] py-3 pl-10 pr-24 font-mono text-sm text-zinc-100 outline-none transition placeholder:font-sans placeholder:text-zinc-600 focus:border-indigo-400/60 focus:bg-white/[0.05] focus:ring-4 focus:ring-indigo-500/10"
+                />
+                <button
+                  type="submit"
+                  disabled={!joinInput.trim()}
+                  className="absolute right-1.5 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-900 transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-zinc-500"
+                >
+                  Join
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {joinError ? (
+                <p id="join-room-error" className="mt-2 text-xs text-rose-400">
+                  {joinError}
+                </p>
+              ) : null}
             </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void handleCopy(displayShareValue, "url")}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-indigo-600/25 transition-all hover:bg-indigo-500"
-              >
-                {copiedTarget === "url" ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy Link
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowQr((prev) => !prev)}
-                aria-expanded={showQr}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium transition-colors ${
-                  showQr
-                    ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-300"
-                    : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800"
-                }`}
-                title="Show QR Code"
-              >
-                <QrCode className="h-4 w-4" />
-                <span className="hidden sm:inline">QR</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowQr(false);
-                  onLeaveRoom();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-xs font-medium text-zinc-400 transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"
-                title="Leave room"
-              >
-                <LogOut className="h-4 w-4" />
-                <span className="hidden sm:inline">Leave</span>
-              </button>
-            </div>
-          </div>
+          </form>
         </div>
+      </section>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Active state: room session card
+  // ---------------------------------------------------------------------------
+  const displayShareValue = shareUrl ?? roomId;
+
+  return (
+    <section className="rounded-3xl border border-white/[0.08] bg-gradient-to-b from-white/[0.05] to-white/[0.015] p-5 shadow-2xl shadow-black/40 sm:p-6 motion-safe:animate-fade-in-up">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+            Private room
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleCopy(roomId, "code")}
+            className="group mt-1.5 inline-flex max-w-full items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50"
+            title="Copy room code"
+          >
+            <span className="truncate font-mono text-2xl font-semibold tracking-[0.1em] text-white sm:text-[28px]">
+              {roomId}
+            </span>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.05] text-zinc-400 transition-colors group-hover:bg-white/10 group-hover:text-white">
+              {copiedTarget === "code" ? (
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowQr(false);
+            onLeaveRoom();
+          }}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-zinc-400 transition-colors hover:border-rose-400/30 hover:bg-rose-500/10 hover:text-rose-300"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          Leave
+        </button>
       </div>
 
-      {/* Expandable QR Code Drawer */}
-      {showQr ? (
-        <div className="mt-4 flex flex-col items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-950/80 p-4 sm:flex-row">
-          <div className="flex items-center gap-4">
-            <div className="rounded-xl bg-white p-2.5 shadow-md">
-              <QRCodeSVG
-                value={displayShareValue}
-                size={112}
-                level="M"
-                marginSize={0}
-              />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-100">
-                Scan to Join Direct P2P Room
-              </h3>
-              <p className="mt-1 max-w-md text-xs leading-relaxed text-zinc-400">
-                Open this QR link on another device or enter room code{" "}
-                <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-indigo-300">
-                  {roomId}
-                </code>{" "}
-                in the Desktop Companion App. Maximum 2 peers per room.
-              </p>
-            </div>
-          </div>
+      <ConnectionVisualizer status={connectionStatus} />
+
+      <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-black/30 px-3.5 py-2.5">
+          <Link2 className="h-4 w-4 shrink-0 text-zinc-500" />
+          <span className="truncate font-mono text-xs text-zinc-300">{displayShareValue}</span>
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopy(displayShareValue, "url")}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-zinc-900 transition hover:bg-zinc-200 sm:flex-none"
+          >
+            {copiedTarget === "url" ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                Copied
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                Copy link
+              </>
+            )}
+          </button>
 
           <button
             type="button"
+            onClick={() => setShowQr((prev) => !prev)}
+            aria-expanded={showQr}
+            aria-label="Toggle QR code"
+            className={`inline-flex h-[38px] w-[42px] items-center justify-center rounded-xl border transition-colors ${
+              showQr
+                ? "border-indigo-400/40 bg-indigo-500/15 text-indigo-200"
+                : "border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.07]"
+            }`}
+          >
+            <QrCode className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {showQr ? (
+        <div className="mt-3 flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-black/30 p-4 motion-safe:animate-fade-in-up">
+          <div className="shrink-0 rounded-xl bg-white p-2.5 shadow-lg">
+            <QRCodeSVG value={displayShareValue} size={104} level="M" marginSize={0} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-semibold text-white">Scan to join</h3>
+            <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+              Point a phone camera here, or enter{" "}
+              <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-indigo-200">
+                {roomId}
+              </code>{" "}
+              in the desktop app. Max 2 people per room.
+            </p>
+          </div>
+          <button
+            type="button"
             onClick={() => setShowQr(false)}
-            className="self-end rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 sm:self-start"
-            aria-label="Close QR code panel"
+            className="self-start rounded-lg p-1.5 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
+            aria-label="Close QR code"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
       ) : null}
-    </div>
+    </section>
   );
 };
