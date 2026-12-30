@@ -465,6 +465,19 @@ export function App() {
         ) : null}
       </main>
 
+      <footer className="relative z-10 border-t border-white/[0.05] py-6">
+        <div className="mx-auto flex max-w-5xl flex-col items-center gap-2.5 px-5 text-center text-xs text-zinc-500">
+          <span>ZeroCloud P2P · End-to-end encrypted WebRTC DataChannels</span>
+          <p className="text-xs text-zinc-400">
+            &copy; {new Date().getFullYear()} ZeroCloud P2P &middot; Design &amp;
+            Developed By{" "}
+            <span className="bg-gradient-to-r from-indigo-300 via-white to-violet-300 bg-clip-text font-semibold text-transparent">
+              Sineth Dinsara
+            </span>
+          </p>
+        </div>
+      </footer>
+
       <AuthPanel
         open={authOpen}
         onClose={() => setAuthOpen(false)}
