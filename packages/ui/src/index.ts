@@ -45,3 +45,5 @@ export {
   getInitials,
   type UserAvatarProps,
 } from "./UserAvatar";
+
+export { CreatorCreditFooter } from "./CreatorCreditFooter";
