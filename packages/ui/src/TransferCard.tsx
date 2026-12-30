@@ -15,6 +15,7 @@ import {
   Hourglass,
   Image as ImageIcon,
   Music,
+  ShieldCheck,
   X,
   XCircle,
 } from "lucide-react";
@@ -165,6 +166,20 @@ export const TransferCard: React.FC<TransferCardProps> = React.memo(
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
+                {isDone && transfer.verified === true ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300 ring-1 ring-inset ring-emerald-400/20">
+                    <ShieldCheck className="h-3 w-3" />
+                    Verified Intact
+                  </span>
+                ) : null}
+
+                {isDone && transfer.verified === false ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-300 ring-1 ring-inset ring-rose-400/20">
+                    <AlertTriangle className="h-3 w-3" />
+                    Hash mismatch
+                  </span>
+                ) : null}
+
                 {isStreaming ? (
                   <span className="font-mono text-sm font-semibold tabular-nums text-white">
                     {progress.toFixed(progress >= 10 ? 0 : 1)}%
@@ -208,6 +223,20 @@ export const TransferCard: React.FC<TransferCardProps> = React.memo(
                 )}`}
                 style={{ width: `${progress}%` }}
               >
+                {isDone && transfer.verified === true ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300 ring-1 ring-inset ring-emerald-400/20">
+                    <ShieldCheck className="h-3 w-3" />
+                    Verified Intact
+                  </span>
+                ) : null}
+
+                {isDone && transfer.verified === false ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-300 ring-1 ring-inset ring-rose-400/20">
+                    <AlertTriangle className="h-3 w-3" />
+                    Hash mismatch
+                  </span>
+                ) : null}
+
                 {isStreaming ? (
                   <span className="absolute inset-0 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.45),transparent)] bg-[length:50%_100%] bg-no-repeat motion-safe:animate-shimmer" />
                 ) : null}
@@ -242,6 +271,26 @@ export const TransferCard: React.FC<TransferCardProps> = React.memo(
               <p className="mt-2.5 text-xs text-rose-300/90">
                 {transfer.errorMessage ?? "Transfer failed."}
               </p>
+            ) : null}
+
+            {/* Live Image / Video Preview */}
+            {transfer.previewUrl ? (
+              <div className="mt-3.5 overflow-hidden rounded-xl border border-white/10 bg-black/40">
+                {transfer.mime.startsWith("video/") ? (
+                  <video
+                    src={transfer.previewUrl}
+                    controls
+                    playsInline
+                    className="max-h-56 w-full object-contain"
+                  />
+                ) : (
+                  <img
+                    src={transfer.previewUrl}
+                    alt={transfer.name}
+                    className="max-h-56 w-full object-contain"
+                  />
+                )}
+              </div>
             ) : null}
           </div>
         </div>
