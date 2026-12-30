@@ -11,6 +11,7 @@ import {
 } from "@p2p-share/protocol";
 import {
   closeMongoConnection,
+  findUserByUsername,
   isMongoConfigured,
   loginUser,
   pingMongo,
@@ -144,12 +145,41 @@ function sendJson(
   statusCode: number,
   body: Record<string, unknown>
 ): void {
-  res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
+  res.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+  });
   res.end(JSON.stringify(body));
 }
 
+const authRateLimit = new Map<string, { count: number; resetAt: number }>();
+
+function isAuthRateLimited(req: http.IncomingMessage): boolean {
+  const ip =
+    (typeof req.headers["x-forwarded-for"] === "string"
+      ? req.headers["x-forwarded-for"].split(",")[0]?.trim()
+      : undefined) ??
+    req.socket.remoteAddress ??
+    "unknown";
+  const now = Date.now();
+  const entry = authRateLimit.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    authRateLimit.set(ip, { count: 1, resetAt: now + 60_000 });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > 20;
+}
+
 const httpServer = http.createServer(async (req, res) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  const requestOrigin = req.headers.origin;
+  if (ALLOWED_ORIGINS.length > 0 && requestOrigin && ALLOWED_ORIGINS.includes(requestOrigin)) {
+    res.setHeader("Access-Control-Allow-Origin", requestOrigin);
+    res.setHeader("Vary", "Origin");
+  } else if (ALLOWED_ORIGINS.length === 0) {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+  }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
@@ -160,6 +190,10 @@ const httpServer = http.createServer(async (req, res) => {
   }
 
   if (req.method === "POST" && req.url === "/api/auth/register") {
+    if (isAuthRateLimited(req)) {
+      sendJson(res, 429, { error: "Too many requests. Please wait a minute." });
+      return;
+    }
     try {
       const body = await readJsonBody(req);
       const result = await registerUser(
@@ -176,6 +210,10 @@ const httpServer = http.createServer(async (req, res) => {
   }
 
   if (req.method === "POST" && req.url === "/api/auth/login") {
+    if (isAuthRateLimited(req)) {
+      sendJson(res, 429, { error: "Too many requests. Please wait a minute." });
+      return;
+    }
     try {
       const body = await readJsonBody(req);
       const result = await loginUser(
@@ -366,13 +404,32 @@ wss.on("connection", (ws) => {
           !targetEntry ||
           targetEntry.ws.readyState !== WebSocket.OPEN
         ) {
-          const label = message.targetUsername
-            ? `@${message.targetUsername.replace(/^@/, "")}`
-            : "Target user";
+          const cleanName = message.targetUsername?.trim().replace(/^@/, "") ?? "";
+          if (cleanName) {
+            void findUserByUsername(cleanName)
+              .then((dbUser) => {
+                sendSignaling(ws, {
+                  type: "error",
+                  code: "INVALID_MESSAGE",
+                  message: dbUser
+                    ? `User @${dbUser.username} is currently offline.`
+                    : `User @${cleanName} not found.`,
+                });
+              })
+              .catch(() => {
+                sendSignaling(ws, {
+                  type: "error",
+                  code: "INVALID_MESSAGE",
+                  message: `User @${cleanName} is currently offline.`,
+                });
+              });
+            return;
+          }
+
           sendSignaling(ws, {
             type: "error",
             code: "INVALID_MESSAGE",
-            message: `${label} is currently offline.`,
+            message: "Target user is currently offline.",
           });
           return;
         }
@@ -543,4 +600,6 @@ httpServer.listen(PORT, HOST, () => {
   console.log(
     `[signaling] Zero-Storage WebRTC Signaling Server listening on ws://${HOST}:${PORT}`
   );
+  // Pre-warm MongoDB connection pool so first auth request has zero cold-start latency
+  void pingMongo();
 });
