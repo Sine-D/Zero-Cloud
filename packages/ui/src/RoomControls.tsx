@@ -10,9 +10,9 @@ import {
   Monitor,
   Plus,
   QrCode,
-  Sparkles,
   X,
 } from "lucide-react";
+import { CreateRoomIcon, JoinRoomIcon } from "./PremiumIcons";
 import { QRCodeSVG } from "qrcode.react";
 import { isValidRoomId, type PeerConnectionStatus } from "@p2p-share/protocol";
 
@@ -179,7 +179,7 @@ export const RoomControls: React.FC<RoomControlsProps> = ({
             <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-indigo-500/25 blur-3xl" />
 
             <span className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow ring-1 ring-white/20">
-              <Sparkles className="h-5 w-5" />
+              <CreateRoomIcon className="h-5 w-5" />
             </span>
             <h2 className="relative mt-5 text-lg font-semibold tracking-tight text-white">
               Start a new room
@@ -206,7 +206,7 @@ export const RoomControls: React.FC<RoomControlsProps> = ({
             className="flex flex-col rounded-[22px] bg-zinc-950/60 p-6 ring-1 ring-inset ring-white/[0.06] sm:p-7"
           >
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/[0.05] text-zinc-200 ring-1 ring-inset ring-white/10">
-              <Link2 className="h-5 w-5" />
+              <JoinRoomIcon className="h-5 w-5" />
             </span>
             <h2 className="mt-5 text-lg font-semibold tracking-tight text-white">
               Join with a code
