@@ -1,26 +1,35 @@
 import React, { useRef, useState } from "react";
-import { UploadCloud, HardDriveDownload, Sparkles } from "lucide-react";
+import {
+  FolderOpen,
+  HardDrive,
+  Infinity as InfinityIcon,
+  Layers,
+  MemoryStick,
+  UploadCloud,
+} from "lucide-react";
 import type { PeerConnectionStatus } from "@p2p-share/protocol";
 
 export interface FileDropzoneProps {
   connectionStatus: PeerConnectionStatus;
   onFilesSelected: (files: File[]) => void;
+  diskStreamingSupported?: boolean;
 }
 
 export const FileDropzone: React.FC<FileDropzoneProps> = ({
   connectionStatus,
   onFilesSelected,
+  diskStreamingSupported,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  const isDisabled =
-    connectionStatus === "idle" || connectionStatus === "error";
+  const isDisabled = connectionStatus === "idle" || connectionStatus === "error";
+  const isConnected = connectionStatus === "connected";
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!isDisabled) {
+    if (!isDisabled && !isDragging) {
       setIsDragging(true);
     }
   };
@@ -28,6 +37,8 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
+    // Ignore dragleave events fired when moving between child elements
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
     setIsDragging(false);
   };
 
@@ -64,23 +75,24 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
     }
   };
 
+  const stateClasses = isDisabled
+    ? "cursor-not-allowed border-white/[0.06] bg-white/[0.01] opacity-50"
+    : isDragging
+      ? "cursor-copy border-indigo-400/70 bg-indigo-500/[0.07]"
+      : "cursor-pointer border-white/[0.1] bg-white/[0.015] hover:border-indigo-400/40 focus-visible:border-indigo-400/70 focus-visible:ring-4 focus-visible:ring-indigo-500/15";
+
   return (
     <div
       role="button"
       tabIndex={isDisabled ? -1 : 0}
       aria-disabled={isDisabled}
+      aria-label="Select files to send"
       onClick={openPicker}
       onKeyDown={handleKeyDown}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`group relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-all outline-none ${
-        isDisabled
-          ? "cursor-not-allowed border-zinc-800/70 bg-zinc-900/30 opacity-55"
-          : isDragging
-            ? "cursor-copy border-indigo-400 bg-indigo-500/10 shadow-[0_0_40px_rgba(99,102,241,0.18)]"
-            : "cursor-pointer border-zinc-800 bg-zinc-900/50 hover:border-indigo-500/50 hover:bg-zinc-900/80 focus-visible:border-indigo-500"
-      }`}
+      className={`group relative isolate flex flex-col items-center justify-center overflow-hidden rounded-3xl border-2 border-dashed px-6 py-12 text-center outline-none transition-all duration-300 sm:py-16 ${stateClasses}`}
     >
       <input
         ref={inputRef}
@@ -92,36 +104,58 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
       />
 
       <div
-        className={`mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border transition-transform duration-200 ${
-          isDragging
-            ? "scale-110 border-indigo-400/50 bg-indigo-500/20 text-indigo-300"
-            : "border-zinc-800 bg-zinc-950/80 text-indigo-400 group-hover:scale-105 group-hover:border-indigo-500/30"
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,rgba(99,102,241,0.2),transparent_65%)] transition-opacity duration-300 ${
+          isDragging ? "opacity-100" : "opacity-0 group-hover:opacity-60"
         }`}
-      >
-        <UploadCloud className="h-7 w-7" />
-      </div>
+      />
 
-      <h3 className="text-base font-semibold text-zinc-100">
-        {isDragging
-          ? "Drop files to stream peer-to-peer"
-          : "Drag & drop files or 4K videos here, or click to browse"}
+      <span className="relative mb-5 flex h-16 w-16 items-center justify-center">
+        {isDragging ? (
+          <span className="absolute inset-0 rounded-2xl border border-indigo-300/60 motion-safe:animate-pulse-ring" />
+        ) : null}
+        <span
+          className={`relative flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow ring-1 ring-white/20 transition-transform duration-300 ${
+            isDragging ? "-rotate-6 scale-110" : "group-hover:-translate-y-1"
+          }`}
+        >
+          <UploadCloud className="h-7 w-7" />
+        </span>
+      </span>
+
+      <h3 className="text-lg font-semibold tracking-tight text-white">
+        {isDragging ? "Release to start streaming" : "Drop files here to send"}
       </h3>
-
-      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-400">
-        {connectionStatus === "connected"
-          ? "Peer connected! Selected files stream immediately in 64KB chunks with 4MB SCTP backpressure control."
-          : "Queue multiple files anytime — streaming starts automatically the instant your peer connects."}
+      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-zinc-400">
+        {isConnected
+          ? "Files stream instantly over your direct, encrypted connection."
+          : "Add files now — they start streaming the moment your peer connects."}
       </p>
 
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-3 text-[11px] font-medium text-zinc-400">
-        <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1">
-          <Sparkles className="h-3 w-3 text-indigo-400" />
-          No Size Limit (10GB+ Tested)
+      <span className="mt-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-medium text-zinc-200 transition-colors group-hover:border-white/20 group-hover:bg-white/[0.08]">
+        <FolderOpen className="h-4 w-4 text-zinc-400" />
+        Browse files
+      </span>
+
+      <div className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-zinc-500">
+        <span className="inline-flex items-center gap-1.5">
+          <InfinityIcon className="h-3.5 w-3.5 text-indigo-300" />
+          No size limit
         </span>
-        <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1">
-          <HardDriveDownload className="h-3 w-3 text-emerald-400" />
-          64KB Zero-Copy Slicing
+        <span className="inline-flex items-center gap-1.5">
+          <Layers className="h-3.5 w-3.5 text-violet-300" />
+          Multiple files
         </span>
+        {diskStreamingSupported !== undefined ? (
+          <span className="inline-flex items-center gap-1.5">
+            {diskStreamingSupported ? (
+              <HardDrive className="h-3.5 w-3.5 text-emerald-300" />
+            ) : (
+              <MemoryStick className="h-3.5 w-3.5 text-amber-300" />
+            )}
+            {diskStreamingSupported ? "Saves straight to disk" : "Memory mode · best < 500 MB"}
+          </span>
+        ) : null}
       </div>
     </div>
   );
