@@ -85,6 +85,8 @@ interface QueuedOutgoingFile {
   id: string;
   file: File;
   abortController: AbortController;
+  paused: boolean;
+  resumeResolver?: () => void;
 }
 
 interface IncomingTransferContext {
@@ -280,7 +282,12 @@ export class P2PFileEngine {
     for (const file of list) {
       const id = generateUniqueId("xfer");
       const abortController = new AbortController();
-      this.outgoingQueue.push({ id, file, abortController });
+      this.outgoingQueue.push({
+        id,
+        file,
+        abortController,
+        paused: false,
+      });
 
       this.transfers.set(id, {
         id,
@@ -378,6 +385,42 @@ export class P2PFileEngine {
     if (incoming.doneReceived) {
       await this.finalizeIncomingTransfer(transferId);
     }
+  }
+
+  public pauseTransfer(transferId: string, notifyRemote = true): void {
+    const snapshot = this.transfers.get(transferId);
+    if (!snapshot || snapshot.status !== "transferring") return;
+
+    if (notifyRemote) {
+      this.sendControlMessage({ type: "pause", id: transferId });
+    }
+
+    if (this.activeOutgoing && this.activeOutgoing.id === transferId) {
+      this.activeOutgoing.paused = true;
+    }
+
+    this.updateTransfer(
+      transferId,
+      { status: "paused", speedBytesPerSec: 0, etaSeconds: null },
+      true
+    );
+  }
+
+  public resumeTransfer(transferId: string, notifyRemote = true): void {
+    const snapshot = this.transfers.get(transferId);
+    if (!snapshot || snapshot.status !== "paused") return;
+
+    if (notifyRemote) {
+      this.sendControlMessage({ type: "resume", id: transferId });
+    }
+
+    if (this.activeOutgoing && this.activeOutgoing.id === transferId) {
+      this.activeOutgoing.paused = false;
+      this.activeOutgoing.resumeResolver?.();
+      this.activeOutgoing.resumeResolver = undefined;
+    }
+
+    this.updateTransfer(transferId, { status: "transferring" }, true);
   }
 
   /**
@@ -836,6 +879,13 @@ export class P2PFileEngine {
         if (signal.aborted) {
           return;
         }
+        if (item.paused) {
+          await new Promise<void>((resolve) => {
+            item.resumeResolver = resolve;
+            signal.addEventListener("abort", () => resolve(), { once: true });
+          });
+          if (signal.aborted) return;
+        }
         if (channel.readyState !== "open") {
           throw new Error("P2P DataChannel disconnected during transfer.");
         }
@@ -1067,6 +1117,16 @@ export class P2PFileEngine {
 
       case "cancel": {
         void this.cancelTransfer(control.id, false);
+        return;
+      }
+
+      case "pause": {
+        this.pauseTransfer(control.id, false);
+        return;
+      }
+
+      case "resume": {
+        this.resumeTransfer(control.id, false);
         return;
       }
     }
