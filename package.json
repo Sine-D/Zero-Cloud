@@ -15,7 +15,8 @@
     "dev:signaling": "pnpm --filter @p2p-share/signaling dev",
     "dev:web": "pnpm --filter @p2p-share/web dev",
     "dev:desktop": "pnpm --filter @p2p-share/desktop tauri:dev",
-    "typecheck": "pnpm run build:packages && pnpm -r typecheck"
+    "typecheck": "pnpm run build:packages && pnpm -r typecheck",
+    "test": "node --test apps/signaling/tests/*.test.mjs apps/web/tests/*.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.7.3"
