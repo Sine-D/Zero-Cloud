@@ -28,6 +28,7 @@ import {
 import {
   AccountMenu,
   AuthPanel,
+  CreatorCreditFooter,
   FileDropzone,
   InviteToast,
   OnlineUsersPanel,
@@ -638,23 +639,8 @@ export function TransferWorkspace() {
         )}
       </main>
 
-      {/* Subtle Minimal Footer */}
-      <footer className="border-t border-white/[0.05] py-7">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 text-xs text-zinc-500 sm:px-6 lg:px-8">
-          <div className="flex w-full flex-col items-center justify-between gap-2 sm:flex-row">
-            <span>ZeroCloud P2P · End-to-end encrypted WebRTC DataChannels</span>
-            <span>Compatible with Web Browser &amp; Tauri v2 Desktop</span>
-          </div>
-          <div className="h-px w-full max-w-xs bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
-          <p className="text-center text-xs text-zinc-400">
-            &copy; <span suppressHydrationWarning>{new Date().getFullYear()}</span>{" "}
-            ZeroCloud P2P &middot; Design &amp; Developed By{" "}
-            <span className="bg-gradient-to-r from-indigo-300 via-white to-violet-300 bg-clip-text font-semibold text-transparent">
-              Sineth Dinsara
-            </span>
-          </p>
-        </div>
-      </footer>
+      {/* Minimal Centered Footer with Social Popover */}
+      <CreatorCreditFooter />
 
       {/* Sign In / Sign Up Native Dialog Modal */}
       <AuthPanel
