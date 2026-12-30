@@ -14,20 +14,34 @@ import {
   formatBytes,
   generateRoomId,
   isValidRoomId,
+  parseSignalingMessage,
+  serializeSignalingMessage,
+  type InviteReceivedSignalingMessage,
+  type OnlineUserSummary,
   type PeerConnectionStatus,
   type TransferProgressSnapshot,
   type TransferStorageMode,
 } from "@p2p-share/protocol";
 import {
+  AuthPanel,
   FileDropzone,
+  OnlineUsersPanel,
   PeerStatusBadge,
   RoomControls,
   TransferCard,
+  type AuthUser,
 } from "@p2p-share/ui";
 import {
   P2PFileEngine,
   supportsDirectDiskStreaming,
 } from "@/lib/p2p";
+
+const TOKEN_STORAGE_KEY = "zerocloud_auth_token";
+
+function getSignalingHttpBase(): string {
+  const wsUrl = process.env.NEXT_PUBLIC_SIGNALING_URL ?? "ws://localhost:8080";
+  return wsUrl.replace(/^wss:/, "https:").replace(/^ws:/, "http:").replace(/\/$/, "");
+}
 
 export function TransferWorkspace() {
   const router = useRouter();
@@ -35,6 +49,8 @@ export function TransferWorkspace() {
   const roomQuery = searchParams.get("room");
 
   const engineRef = useRef<P2PFileEngine | null>(null);
+  const presenceWsRef = useRef<WebSocket | null>(null);
+
   const [roomId, setRoomId] = useState<string | null>(null);
   const [status, setStatus] = useState<PeerConnectionStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | undefined>();
@@ -42,11 +58,75 @@ export function TransferWorkspace() {
   const [diskSupported, setDiskSupported] = useState<boolean>(false);
   const [origin, setOrigin] = useState<string>("");
 
-  // Detect browser File System Access API capability on client mount
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [onlineUsers, setOnlineUsers] = useState<OnlineUserSummary[]>([]);
+  const [pendingInvite, setPendingInvite] =
+    useState<InviteReceivedSignalingMessage | null>(null);
+
+  // Detect browser File System Access API capability & restore saved auth session
   useEffect(() => {
     setDiskSupported(supportsDirectDiskStreaming());
     setOrigin(window.location.origin);
+
+    const savedToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (savedToken) {
+      setAuthToken(savedToken);
+      void fetch(`${getSignalingHttpBase()}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${savedToken}` },
+      })
+        .then(async (res) => {
+          if (!res.ok) throw new Error("Session expired");
+          const data = (await res.json()) as { user: AuthUser };
+          setAuthUser(data.user);
+        })
+        .catch(() => {
+          window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+          setAuthToken(null);
+          setAuthUser(null);
+        });
+    }
   }, []);
+
+  // Maintain presence WebSocket when signed in for online peer discovery & direct invites
+  useEffect(() => {
+    if (!authToken || !authUser) {
+      if (presenceWsRef.current) {
+        presenceWsRef.current.close();
+        presenceWsRef.current = null;
+      }
+      setOnlineUsers([]);
+      return;
+    }
+
+    const wsUrl = process.env.NEXT_PUBLIC_SIGNALING_URL ?? "ws://localhost:8080";
+    const ws = new WebSocket(wsUrl);
+    presenceWsRef.current = ws;
+
+    ws.onopen = () => {
+      ws.send(serializeSignalingMessage({ type: "auth", token: authToken }));
+    };
+
+    ws.onmessage = (event) => {
+      if (typeof event.data !== "string") return;
+      const msg = parseSignalingMessage(event.data);
+      if (!msg) return;
+      if (msg.type === "online-users") {
+        setOnlineUsers(msg.users);
+      } else if (msg.type === "invite-received") {
+        setPendingInvite(msg);
+      }
+    };
+
+    return () => {
+      ws.close();
+      if (presenceWsRef.current === ws) {
+        presenceWsRef.current = null;
+      }
+    };
+  }, [authToken, authUser]);
 
   // Instantiate P2P engine once per client lifecycle
   useEffect(() => {
@@ -124,6 +204,99 @@ export function TransferWorkspace() {
     engineRef.current?.clearCompletedTransfers();
   }, []);
 
+  const handleLogin = useCallback(async (identifier: string, password: string) => {
+    setAuthSubmitting(true);
+    setAuthError(null);
+    try {
+      const res = await fetch(`${getSignalingHttpBase()}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier, password }),
+      });
+      const data = (await res.json()) as {
+        user?: AuthUser;
+        token?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.user || !data.token) {
+        throw new Error(data.error ?? "Login failed.");
+      }
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+      setAuthToken(data.token);
+      setAuthUser(data.user);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Login failed.");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  }, []);
+
+  const handleRegister = useCallback(
+    async (username: string, email: string, password: string) => {
+      setAuthSubmitting(true);
+      setAuthError(null);
+      try {
+        const res = await fetch(`${getSignalingHttpBase()}/api/auth/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, email, password }),
+        });
+        const data = (await res.json()) as {
+          user?: AuthUser;
+          token?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.user || !data.token) {
+          throw new Error(data.error ?? "Registration failed.");
+        }
+        window.localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+        setAuthToken(data.token);
+        setAuthUser(data.user);
+      } catch (err) {
+        setAuthError(
+          err instanceof Error ? err.message : "Registration failed."
+        );
+      } finally {
+        setAuthSubmitting(false);
+      }
+    },
+    []
+  );
+
+  const handleLogout = useCallback(() => {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setAuthToken(null);
+    setAuthUser(null);
+    setPendingInvite(null);
+  }, []);
+
+  const handleSendDirectInvite = useCallback(
+    (targetUserId: string) => {
+      const targetRoomId = roomId ?? generateRoomId();
+      if (!roomId) {
+        joinOrStartRoom(targetRoomId);
+      }
+      const ws = presenceWsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          serializeSignalingMessage({
+            type: "send-invite",
+            targetUserId,
+            roomId: targetRoomId,
+          })
+        );
+      }
+    },
+    [roomId, joinOrStartRoom]
+  );
+
+  const handleAcceptInvite = useCallback(() => {
+    if (!pendingInvite) return;
+    const targetRoomId = pendingInvite.roomId;
+    setPendingInvite(null);
+    joinOrStartRoom(targetRoomId);
+  }, [pendingInvite, joinOrStartRoom]);
+
   const shareUrl = useMemo(() => {
     if (!roomId) return null;
     const base = origin || "http://localhost:3000";
@@ -166,6 +339,55 @@ export function TransferWorkspace() {
           </div>
         ) : null}
       </div>
+
+      {/* Incoming Direct P2P Invite Banner */}
+      {pendingInvite ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/40 bg-indigo-950/40 px-5 py-3.5 shadow-lg shadow-indigo-500/10">
+          <p className="text-xs text-zinc-100">
+            <strong className="text-indigo-300">
+              @{pendingInvite.fromUsername}
+            </strong>{" "}
+            wants to send you files directly in room{" "}
+            <code className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-indigo-300">
+              {pendingInvite.roomId}
+            </code>
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleAcceptInvite}
+              className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+            >
+              Accept &amp; Connect
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingInvite(null)}
+              className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+            >
+              Decline
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* MongoDB Account Auth & Online Peers Discovery */}
+      <AuthPanel
+        user={authUser}
+        isSubmitting={authSubmitting}
+        errorMessage={authError}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        onLogout={handleLogout}
+      />
+
+      {authUser ? (
+        <OnlineUsersPanel
+          currentUserId={authUser.userId}
+          users={onlineUsers}
+          onSendDirectInvite={handleSendDirectInvite}
+        />
+      ) : null}
 
       {/* Room Creation / Active Room Link + QR Controls */}
       <RoomControls
