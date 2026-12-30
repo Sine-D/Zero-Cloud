@@ -3,14 +3,14 @@
  * Tuned for 10GB+ zero-storage P2P file and video streaming without RAM spikes.
  */
 
-/** 64 KB binary slice size — optimal balance across SCTP MTU fragmentation and throughput */
-export const DEFAULT_CHUNK_SIZE = 64 * 1024;
+/** 256 KB binary slice size — maximizes SCTP throughput on modern WebRTC stacks */
+export const DEFAULT_CHUNK_SIZE = 256 * 1024;
 
-/** Resume DataChannel pumping when buffered bytes drop at or below 512 KB */
-export const BUFFERED_AMOUNT_LOW_THRESHOLD = 512 * 1024;
+/** Resume DataChannel pumping when buffered bytes drop at or below 4 MB */
+export const BUFFERED_AMOUNT_LOW_THRESHOLD = 4 * 1024 * 1024;
 
-/** Pause DataChannel pumping when buffered bytes exceed 4 MB */
-export const MAX_BUFFERED_AMOUNT = 4 * 1024 * 1024;
+/** Pause DataChannel pumping when buffered bytes exceed 16 MB */
+export const MAX_BUFFERED_AMOUNT = 16 * 1024 * 1024;
 
 /** Warn users on fallback browsers (no File System Access API) above 500 MB */
 export const FALLBACK_BLOB_WARNING_BYTES = 500 * 1024 * 1024;
