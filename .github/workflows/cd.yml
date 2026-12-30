@@ -23,6 +23,7 @@ jobs:
   deploy-vercel:
     name: Deploy @p2p-share/web to Vercel
     runs-on: ubuntu-latest
+    if: ${{ secrets.VERCEL_TOKEN != '' }}
     environment: production
 
     env:
