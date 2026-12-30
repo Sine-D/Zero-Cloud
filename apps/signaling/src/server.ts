@@ -330,7 +330,6 @@ wss.on("connection", (ws) => {
         };
         onlineUsers.set(payload.sub, { ws, user });
         socketToUserId.set(ws, payload.sub);
-        broadcastOnlineUsers();
         return;
       }
 
@@ -345,19 +344,57 @@ wss.on("connection", (ws) => {
           return;
         }
         const senderEntry = onlineUsers.get(senderId);
-        const targetEntry = onlineUsers.get(message.targetUserId);
-        if (!senderEntry || !targetEntry || targetEntry.ws.readyState !== WebSocket.OPEN) {
+        let targetEntry = message.targetUserId
+          ? onlineUsers.get(message.targetUserId)
+          : undefined;
+
+        if (!targetEntry && message.targetUsername) {
+          const cleanTarget = message.targetUsername
+            .trim()
+            .replace(/^@/, "")
+            .toLowerCase();
+          for (const entry of onlineUsers.values()) {
+            if (entry.user.username.toLowerCase() === cleanTarget) {
+              targetEntry = entry;
+              break;
+            }
+          }
+        }
+
+        if (
+          !senderEntry ||
+          !targetEntry ||
+          targetEntry.ws.readyState !== WebSocket.OPEN
+        ) {
+          const label = message.targetUsername
+            ? `@${message.targetUsername.replace(/^@/, "")}`
+            : "Target user";
           sendSignaling(ws, {
             type: "error",
             code: "INVALID_MESSAGE",
-            message: "Target user is currently offline.",
+            message: `${label} is currently offline.`,
           });
           return;
         }
+
+        if (targetEntry.user.userId === senderEntry.user.userId) {
+          sendSignaling(ws, {
+            type: "error",
+            code: "INVALID_MESSAGE",
+            message: "You cannot send an invite to yourself.",
+          });
+          return;
+        }
+
         sendSignaling(targetEntry.ws, {
           type: "invite-received",
           fromUserId: senderEntry.user.userId,
           fromUsername: senderEntry.user.username,
+          roomId: message.roomId,
+        });
+        sendSignaling(ws, {
+          type: "invite-sent",
+          targetUsername: targetEntry.user.username,
           roomId: message.roomId,
         });
         return;
