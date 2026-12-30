@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability permissions for the ZeroCloud P2P Desktop main window",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
