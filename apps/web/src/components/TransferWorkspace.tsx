@@ -421,6 +421,45 @@ export function TransferWorkspace() {
     [transfers]
   );
 
+  const hasActiveTransfers = useMemo(
+    () =>
+      transfers.some(
+        (t) => t.status === "transferring" || t.status === "awaiting-accept"
+      ),
+    [transfers]
+  );
+
+  // Keep screen awake and warn before closing tab while a transfer is active
+  useEffect(() => {
+    if (!hasActiveTransfers) return;
+
+    let wakeLock: { release: () => Promise<void> } | null = null;
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+    };
+    if (nav.wakeLock) {
+      void nav.wakeLock
+        .request("screen")
+        .then((sentinel) => {
+          wakeLock = sentinel;
+        })
+        .catch(() => undefined);
+    }
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      if (wakeLock) {
+        void wakeLock.release().catch(() => undefined);
+      }
+    };
+  }, [hasActiveTransfers]);
+
   const totalBytesTransferred = useMemo(
     () => transfers.reduce((acc, item) => acc + item.bytesTransferred, 0),
     [transfers]
