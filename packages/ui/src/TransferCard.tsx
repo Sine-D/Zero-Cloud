@@ -10,7 +10,9 @@ import {
   FileArchive,
   FileText,
   Film,
+  Gauge,
   HardDrive,
+  Hourglass,
   Image as ImageIcon,
   Music,
   X,
@@ -21,6 +23,7 @@ import {
   formatEta,
   formatSpeed,
   type TransferProgressSnapshot,
+  type TransferStatus,
   type TransferStorageMode,
 } from "@p2p-share/protocol";
 
@@ -31,261 +34,271 @@ export interface TransferCardProps {
   onAcceptIncoming?: (id: string, mode?: TransferStorageMode) => void;
 }
 
-function getFileIcon(mime: string, name: string): React.ReactNode {
+interface FileVisual {
+  icon: React.ReactNode;
+  tone: string;
+}
+
+const VIDEO_RE = /\.(mp4|mkv|mov|webm|avi|m4v)$/;
+const IMAGE_RE = /\.(png|jpe?g|webp|gif|svg|avif|heic)$/;
+const AUDIO_RE = /\.(mp3|wav|flac|aac|ogg|m4a)$/;
+const ARCHIVE_RE = /\.(zip|tar|gz|7z|rar|bz2|xz|iso|dmg)$/;
+const DOC_RE = /\.(pdf|docx?|md|json|csv|txt|ts|tsx|rs|py)$/;
+
+function getFileVisual(mime: string, name: string): FileVisual {
   const lower = name.toLowerCase();
-  if (
-    mime.startsWith("video/") ||
-    /\.(mp4|mkv|mov|webm|avi|m4v)$/.test(lower)
-  ) {
-    return <Film className="h-5 w-5 text-indigo-400" />;
+  if (mime.startsWith("video/") || VIDEO_RE.test(lower)) {
+    return { icon: <Film className="h-5 w-5" />, tone: "bg-violet-500/10 text-violet-300 ring-violet-400/20" };
   }
-  if (
-    mime.startsWith("image/") ||
-    /\.(png|jpg|jpeg|webp|gif|svg|avif|heic)$/.test(lower)
-  ) {
-    return <ImageIcon className="h-5 w-5 text-sky-400" />;
+  if (mime.startsWith("image/") || IMAGE_RE.test(lower)) {
+    return { icon: <ImageIcon className="h-5 w-5" />, tone: "bg-sky-500/10 text-sky-300 ring-sky-400/20" };
   }
-  if (mime.startsWith("audio/") || /\.(mp3|wav|flac|aac|ogg|m4a)$/.test(lower)) {
-    return <Music className="h-5 w-5 text-purple-400" />;
+  if (mime.startsWith("audio/") || AUDIO_RE.test(lower)) {
+    return { icon: <Music className="h-5 w-5" />, tone: "bg-fuchsia-500/10 text-fuchsia-300 ring-fuchsia-400/20" };
   }
-  if (/\.(zip|tar|gz|7z|rar|bz2|xz|iso|dmg)$/.test(lower)) {
-    return <FileArchive className="h-5 w-5 text-amber-400" />;
+  if (ARCHIVE_RE.test(lower)) {
+    return { icon: <FileArchive className="h-5 w-5" />, tone: "bg-amber-500/10 text-amber-300 ring-amber-400/20" };
   }
-  if (
-    mime.startsWith("text/") ||
-    /\.(pdf|doc|docx|md|json|csv|ts|tsx|rs|py)$/.test(lower)
-  ) {
-    return <FileText className="h-5 w-5 text-emerald-400" />;
+  if (mime.startsWith("text/") || DOC_RE.test(lower)) {
+    return { icon: <FileText className="h-5 w-5" />, tone: "bg-emerald-500/10 text-emerald-300 ring-emerald-400/20" };
   }
-  return <FileIcon className="h-5 w-5 text-zinc-400" />;
+  return { icon: <FileIcon className="h-5 w-5" />, tone: "bg-white/[0.04] text-zinc-300 ring-white/10" };
+}
+
+const STATUS_CHIPS: Record<TransferStatus, { label: string; className: string; icon: React.ReactNode }> = {
+  queued: {
+    label: "Queued",
+    className: "bg-amber-500/10 text-amber-200 ring-amber-400/20",
+    icon: <Clock className="h-3 w-3" />,
+  },
+  "awaiting-accept": {
+    label: "Awaiting",
+    className: "bg-sky-500/10 text-sky-200 ring-sky-400/20",
+    icon: <Hourglass className="h-3 w-3" />,
+  },
+  transferring: {
+    label: "Streaming",
+    className: "bg-indigo-500/10 text-indigo-200 ring-indigo-400/20",
+    icon: <Gauge className="h-3 w-3" />,
+  },
+  completed: {
+    label: "Complete",
+    className: "bg-emerald-500/10 text-emerald-300 ring-emerald-400/20",
+    icon: <CheckCircle2 className="h-3 w-3" />,
+  },
+  cancelled: {
+    label: "Cancelled",
+    className: "bg-white/[0.05] text-zinc-400 ring-white/10",
+    icon: <XCircle className="h-3 w-3" />,
+  },
+  error: {
+    label: "Failed",
+    className: "bg-rose-500/10 text-rose-300 ring-rose-400/20",
+    icon: <AlertTriangle className="h-3 w-3" />,
+  },
+};
+
+function getBarClasses(status: TransferStatus, isSend: boolean): string {
+  if (status === "completed") return "bg-emerald-400";
+  if (status === "error") return "bg-rose-500";
+  if (status === "cancelled") return "bg-zinc-600";
+  return isSend
+    ? "bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-400"
+    : "bg-gradient-to-r from-emerald-400 to-cyan-400";
 }
 
 export const TransferCard: React.FC<TransferCardProps> = React.memo(
-  ({
-    transfer,
-    diskStreamingSupported,
-    onCancel,
-    onAcceptIncoming,
-  }: TransferCardProps) => {
+  ({ transfer, diskStreamingSupported, onCancel, onAcceptIncoming }: TransferCardProps) => {
     const isSend = transfer.direction === "send";
+    const isStreaming = transfer.status === "transferring";
     const isActive =
-      transfer.status === "transferring" ||
-      transfer.status === "queued" ||
-      transfer.status === "awaiting-accept";
+      isStreaming || transfer.status === "queued" || transfer.status === "awaiting-accept";
+    const isDone = transfer.status === "completed";
 
-    const clampedProgress = Math.min(100, Math.max(0, transfer.progress));
+    const progress = isDone ? 100 : Math.min(100, Math.max(0, transfer.progress));
+    const visual = getFileVisual(transfer.mime, transfer.name);
+    const chip = STATUS_CHIPS[transfer.status];
 
     return (
-      <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4 transition-colors hover:border-zinc-700/90">
-        <div className="flex items-start justify-between gap-3">
-          {/* File Icon + Metadata */}
-          <div className="flex min-w-0 flex-1 items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-950/90">
-              {getFileIcon(transfer.mime, transfer.name)}
-            </div>
+      <article className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 transition-colors hover:border-white/[0.12] hover:bg-white/[0.03] sm:p-5 motion-safe:animate-fade-in-up">
+        <div className="flex items-start gap-3.5">
+          <span
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${visual.tone}`}
+          >
+            {visual.icon}
+          </span>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h4
-                  className="truncate text-sm font-semibold text-zinc-100"
-                  title={transfer.name}
-                >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h4 className="truncate text-sm font-medium text-zinc-100" title={transfer.name}>
                   {transfer.name}
                 </h4>
-
-                <span
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${
-                    isSend
-                      ? "bg-indigo-500/15 text-indigo-300"
-                      : "bg-emerald-500/15 text-emerald-300"
-                  }`}
-                >
-                  {isSend ? (
-                    <>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
+                  <span
+                    className={`inline-flex items-center gap-1 font-medium ${
+                      isSend ? "text-indigo-300" : "text-emerald-300"
+                    }`}
+                  >
+                    {isSend ? (
                       <ArrowUpFromLine className="h-3 w-3" />
-                      Sending
-                    </>
-                  ) : (
-                    <>
+                    ) : (
                       <ArrowDownToLine className="h-3 w-3" />
-                      Receiving
-                    </>
-                  )}
-                </span>
-
-                {!isSend && transfer.storageMode ? (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950/80 px-2 py-0.5 text-[11px] text-zinc-400">
-                    <HardDrive className="h-3 w-3" />
-                    {transfer.storageMode === "disk-stream"
-                      ? "Direct Disk Stream"
-                      : "Memory Blob"}
+                    )}
+                    {isSend ? "Sending" : "Receiving"}
                   </span>
-                ) : null}
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">
+                    {isDone
+                      ? formatBytes(transfer.size)
+                      : `${formatBytes(transfer.bytesTransferred)} / ${formatBytes(transfer.size)}`}
+                  </span>
+                  {!isSend && transfer.storageMode ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {transfer.storageMode === "disk-stream" ? "Disk stream" : "In memory"}
+                      </span>
+                    </>
+                  ) : null}
+                </div>
               </div>
 
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
-                <span className="font-mono">
-                  {formatBytes(transfer.bytesTransferred)} /{" "}
-                  {formatBytes(transfer.size)}
-                </span>
-
-                {transfer.status === "transferring" ? (
-                  <>
-                    <span className="text-zinc-600">•</span>
-                    <span className="font-mono font-medium text-indigo-300">
-                      {formatSpeed(transfer.speedBytesPerSec)}
-                    </span>
-                    <span className="text-zinc-600">•</span>
-                    <span className="inline-flex items-center gap-1 font-mono text-zinc-300">
-                      <Clock className="h-3 w-3 text-zinc-500" />
-                      ETA {formatEta(transfer.etaSeconds)}
-                    </span>
-                  </>
-                ) : null}
-
-                {transfer.status === "queued" ? (
-                  <span className="text-amber-300/90">Queued for P2P link</span>
-                ) : null}
-
-                {transfer.status === "awaiting-accept" && isSend ? (
-                  <span className="text-sky-300">
-                    Waiting for receiver to choose save location...
+              <div className="flex shrink-0 items-center gap-1.5">
+                {isStreaming ? (
+                  <span className="font-mono text-sm font-semibold tabular-nums text-white">
+                    {progress.toFixed(progress >= 10 ? 0 : 1)}%
                   </span>
-                ) : null}
-
-                {transfer.status === "completed" ? (
-                  <span className="inline-flex items-center gap-1 font-medium text-emerald-400">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Transfer complete
+                ) : (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${chip.className}`}
+                  >
+                    {chip.icon}
+                    {chip.label}
                   </span>
-                ) : null}
+                )}
 
-                {transfer.status === "cancelled" ? (
-                  <span className="inline-flex items-center gap-1 text-zinc-400">
-                    <XCircle className="h-3.5 w-3.5" />
-                    Cancelled
-                  </span>
-                ) : null}
-
-                {transfer.status === "error" ? (
-                  <span className="inline-flex items-center gap-1 text-rose-400">
-                    <AlertTriangle className="h-3.5 w-3.5" />
-                    {transfer.errorMessage ?? "Transfer failed"}
-                  </span>
+                {isActive ? (
+                  <button
+                    type="button"
+                    onClick={() => onCancel(transfer.id)}
+                    aria-label={`Cancel ${transfer.name}`}
+                    title="Cancel transfer"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-rose-500/10 hover:text-rose-300"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 ) : null}
               </div>
             </div>
-          </div>
 
-          {/* Cancel Action */}
-          {isActive ? (
-            <button
-              type="button"
-              onClick={() => onCancel(transfer.id)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 py-1.5 text-xs font-medium text-zinc-400 transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"
-              title="Cancel transfer"
+            {/* Progress bar */}
+            <div
+              role="progressbar"
+              aria-valuenow={Math.round(progress)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`${transfer.name} progress`}
+              className="relative mt-3.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]"
             >
-              <X className="h-3.5 w-3.5" />
-              <span>Cancel</span>
-            </button>
-          ) : null}
+              <div
+                className={`relative h-full overflow-hidden rounded-full transition-[width] duration-300 ease-out ${getBarClasses(
+                  transfer.status,
+                  isSend
+                )}`}
+                style={{ width: `${progress}%` }}
+              >
+                {isStreaming ? (
+                  <span className="absolute inset-0 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.45),transparent)] bg-[length:50%_100%] bg-no-repeat motion-safe:animate-shimmer" />
+                ) : null}
+              </div>
+            </div>
+
+            {/* Live stats / status line */}
+            {isStreaming ? (
+              <div className="mt-2.5 flex items-center justify-between text-xs text-zinc-500">
+                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-zinc-300">
+                  <Gauge className="h-3.5 w-3.5 text-zinc-500" />
+                  {formatSpeed(transfer.speedBytesPerSec)}
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                  <Clock className="h-3.5 w-3.5" />
+                  {formatEta(transfer.etaSeconds)} left
+                </span>
+              </div>
+            ) : null}
+
+            {transfer.status === "queued" ? (
+              <p className="mt-2.5 text-xs text-zinc-500">Starts automatically when your peer connects.</p>
+            ) : null}
+
+            {transfer.status === "awaiting-accept" && isSend ? (
+              <p className="mt-2.5 text-xs text-sky-200/80">
+                Waiting for the receiver to choose where to save…
+              </p>
+            ) : null}
+
+            {transfer.status === "error" ? (
+              <p className="mt-2.5 text-xs text-rose-300/90">
+                {transfer.errorMessage ?? "Transfer failed."}
+              </p>
+            ) : null}
+          </div>
         </div>
 
-        {/* Large File Fallback Browser Warning (>500MB without File System Access API) */}
+        {/* Large-file memory warning (no File System Access API) */}
         {transfer.largeFileWarning ? (
-          <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-950/35 px-3.5 py-2.5 text-xs text-amber-200">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-            <div>
-              <p className="font-semibold text-amber-300">
-                Large File Memory Warning (&gt;500 MB)
-              </p>
-              <p className="mt-0.5 leading-relaxed text-amber-200/85">
-                This browser does not support{" "}
-                <code className="font-mono">showSaveFilePicker</code> direct
-                disk streaming, so incoming chunks will buffer in RAM as a{" "}
-                <code className="font-mono">Blob</code>. For multi-gigabyte
-                transfers with zero RAM usage, use Chrome, Edge, or the Desktop
-                app.
-              </p>
-            </div>
+          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-400/20 bg-amber-500/[0.06] px-3.5 py-3 text-xs text-amber-100/90">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+            <p className="leading-relaxed">
+              <span className="font-semibold text-amber-200">Large file in memory mode.</span>{" "}
+              This browser can&apos;t stream to disk, so the file is held in RAM until it
+              finishes. For multi-GB files, use Chrome, Edge, or the desktop app.
+            </p>
           </div>
         ) : null}
 
-        {/* Receiver Save Prompt (triggers showSaveFilePicker inside user click gesture) */}
-        {!isSend &&
-        transfer.status === "awaiting-accept" &&
-        onAcceptIncoming ? (
-          <div className="mt-3.5 flex flex-wrap items-center gap-2.5 rounded-xl border border-indigo-500/25 bg-indigo-950/25 p-3">
-            {diskStreamingSupported ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onAcceptIncoming(transfer.id, "disk-stream")}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm shadow-indigo-600/25 transition-colors hover:bg-indigo-500"
-                >
-                  <HardDrive className="h-3.5 w-3.5" />
-                  Save to Disk (Zero-RAM Stream)
-                </button>
+        {/* Receiver save prompt — must run inside a click gesture for showSaveFilePicker */}
+        {!isSend && transfer.status === "awaiting-accept" && onAcceptIncoming ? (
+          <div className="mt-4 rounded-xl border border-indigo-400/20 bg-indigo-500/[0.06] p-3.5">
+            <p className="text-xs font-medium text-zinc-200">Incoming file — how should we save it?</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {diskStreamingSupported ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onAcceptIncoming(transfer.id, "disk-stream")}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 text-xs font-semibold text-white shadow-glow transition hover:brightness-110"
+                  >
+                    <HardDrive className="h-3.5 w-3.5" />
+                    Save to disk
+                    <span className="rounded bg-white/20 px-1.5 py-px text-[10px] font-semibold">
+                      Zero-RAM
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAcceptIncoming(transfer.id, "memory-blob")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.08]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download in browser
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
                   onClick={() => onAcceptIncoming(transfer.id, "memory-blob")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800/90 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-amber-400"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Quick Browser Download
+                  Accept &amp; download
                 </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onAcceptIncoming(transfer.id, "memory-blob")}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-amber-500"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Accept &amp; Buffer in Memory
-              </button>
-            )}
+              )}
+            </div>
           </div>
         ) : null}
-
-        {/* Animated Progress Bar */}
-        <div className="mt-3.5">
-          <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400">
-            <span>
-              {transfer.status === "completed"
-                ? "100.0%"
-                : `${clampedProgress.toFixed(1)}%`}
-            </span>
-            <span>
-              {transfer.status === "transferring"
-                ? "Direct WebRTC DataChannel"
-                : transfer.status.replace("-", " ")}
-            </span>
-          </div>
-
-          <div
-            role="progressbar"
-            aria-valuenow={Math.round(clampedProgress)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label={`${transfer.name} transfer progress`}
-            className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-zinc-950"
-          >
-            <div
-              className={`h-full rounded-full transition-all duration-150 ${
-                transfer.status === "completed"
-                  ? "bg-emerald-500"
-                  : transfer.status === "error"
-                    ? "bg-rose-500"
-                    : transfer.status === "cancelled"
-                      ? "bg-zinc-600"
-                      : "bg-gradient-to-r from-indigo-500 via-sky-400 to-indigo-500 bg-[length:200%_100%] animate-pulse"
-              }`}
-              style={{ width: `${clampedProgress}%` }}
-            />
-          </div>
-        </div>
-      </div>
+      </article>
     );
   }
 );
