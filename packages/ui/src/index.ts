@@ -17,3 +17,14 @@ export {
   TransferCard,
   type TransferCardProps,
 } from "./TransferCard";
+
+export {
+  AuthPanel,
+  type AuthPanelProps,
+  type AuthUser,
+} from "./AuthPanel";
+
+export {
+  OnlineUsersPanel,
+  type OnlineUsersPanelProps,
+} from "./OnlineUsersPanel";
