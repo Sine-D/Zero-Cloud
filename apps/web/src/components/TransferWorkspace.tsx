@@ -16,7 +16,6 @@ import {
   parseSignalingMessage,
   serializeSignalingMessage,
   type InviteReceivedSignalingMessage,
-  type OnlineUserSummary,
   type PeerConnectionStatus,
   type TransferProgressSnapshot,
   type TransferStorageMode,
@@ -106,8 +105,10 @@ export function TransferWorkspace() {
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [onlineUsers, setOnlineUsers] = useState<OnlineUserSummary[]>([]);
-  const [recentlyInvitedUserId, setRecentlyInvitedUserId] = useState<string | null>(null);
+  const [inviteFeedback, setInviteFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
   const [notifications, setNotifications] = useState<
     IncomingInviteNotification[]
   >([]);
@@ -145,7 +146,6 @@ export function TransferWorkspace() {
         presenceWsRef.current.close();
         presenceWsRef.current = null;
       }
-      setOnlineUsers([]);
       return;
     }
 
@@ -161,8 +161,16 @@ export function TransferWorkspace() {
       if (typeof event.data !== "string") return;
       const msg = parseSignalingMessage(event.data);
       if (!msg) return;
-      if (msg.type === "online-users") {
-        setOnlineUsers(msg.users);
+      if (msg.type === "invite-sent") {
+        setInviteFeedback({
+          type: "success",
+          message: `Invite sent to @${msg.targetUsername}!`,
+        });
+      } else if (msg.type === "error") {
+        setInviteFeedback({
+          type: "error",
+          message: msg.message,
+        });
       } else if (msg.type === "invite-received") {
         setPendingInvite(msg);
         setNotifications((prev) => [
@@ -343,7 +351,8 @@ export function TransferWorkspace() {
   }, []);
 
   const handleSendDirectInvite = useCallback(
-    (targetUserId: string) => {
+    (targetUsername: string) => {
+      setInviteFeedback(null);
       const targetRoomId = roomId ?? generateRoomId();
       if (!roomId) {
         joinOrStartRoom(targetRoomId, "sender");
@@ -353,16 +362,15 @@ export function TransferWorkspace() {
         ws.send(
           serializeSignalingMessage({
             type: "send-invite",
-            targetUserId,
+            targetUsername,
             roomId: targetRoomId,
           })
         );
-        setRecentlyInvitedUserId(targetUserId);
-        setTimeout(() => {
-          setRecentlyInvitedUserId((prev) =>
-            prev === targetUserId ? null : prev
-          );
-        }, 2500);
+      } else {
+        setInviteFeedback({
+          type: "error",
+          message: "Not connected to signaling server yet.",
+        });
       }
     },
     [roomId, joinOrStartRoom]
@@ -514,14 +522,11 @@ export function TransferWorkspace() {
               />
             </div>
 
-            {/* Online Peers Directory (shown when signed in) */}
+            {/* Private Send by @username (shown when signed in) */}
             {authUser ? (
               <div className="mx-auto max-w-4xl">
                 <OnlineUsersPanel
-                  currentUserId={authUser.userId}
-                  users={onlineUsers}
-                  layout="grid"
-                  recentlyInvitedUserId={recentlyInvitedUserId}
+                  inviteFeedback={inviteFeedback}
                   onSendDirectInvite={handleSendDirectInvite}
                 />
               </div>
@@ -598,11 +603,7 @@ export function TransferWorkspace() {
               {authUser ? (
                 <div className="lg:col-span-5">
                   <OnlineUsersPanel
-                    currentUserId={authUser.userId}
-                    users={onlineUsers}
-                    layout="list"
-                    actionLabel="Invite"
-                    recentlyInvitedUserId={recentlyInvitedUserId}
+                    inviteFeedback={inviteFeedback}
                     onSendDirectInvite={handleSendDirectInvite}
                   />
                 </div>
