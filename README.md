@@ -163,8 +163,3 @@ pnpm --filter @p2p-share/desktop tauri:build
 | `apps/desktop` | `VITE_TURN_USER` | *(empty)* | Optional TURN username |
 | `apps/desktop` | `VITE_TURN_PASS` | *(empty)* | Optional TURN credential |
 
----
-
-<div align="center">
-Built with ❤️ using WebRTC DataChannels, File System Access API, Next.js &amp; Tauri v2 · <a href="./LICENSE">MIT License</a>
-</div>
