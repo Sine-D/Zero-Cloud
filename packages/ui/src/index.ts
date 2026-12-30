@@ -56,3 +56,9 @@ export {
   BackpressureChipIcon,
   ShieldLockIcon,
 } from "./PremiumIcons";
+
+export {
+  NotificationBell,
+  type NotificationBellProps,
+  type IncomingInviteNotification,
+} from "./NotificationBell";
