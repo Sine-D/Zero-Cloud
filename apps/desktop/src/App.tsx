@@ -421,11 +421,20 @@ export function App() {
 
         {authUser ? (
           <OnlineUsersPanel
-            currentUserId={authUser.userId}
-            users={onlineUsers}
-            layout="grid"
-            recentlyInvitedUserId={recentlyInvitedUserId}
-            onSendDirectInvite={handleSendDirectInvite}
+            onSendDirectInvite={(username) => {
+              const targetRoom = roomId ?? generateRoomId();
+              if (!roomId) handleJoinRoom(targetRoom);
+              const ws = presenceWsRef.current;
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(
+                  serializeSignalingMessage({
+                    type: "send-invite",
+                    targetUsername: username,
+                    roomId: targetRoom,
+                  })
+                );
+              }
+            }}
           />
         ) : null}
 
