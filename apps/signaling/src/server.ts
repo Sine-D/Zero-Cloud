@@ -6,8 +6,17 @@ import {
   SIGNALING_HEARTBEAT_MS,
   parseSignalingMessage,
   serializeSignalingMessage,
+  type OnlineUserSummary,
   type SignalingMessage,
 } from "@p2p-share/protocol";
+import {
+  closeMongoConnection,
+  isMongoConfigured,
+  loginUser,
+  pingMongo,
+  registerUser,
+  verifyAuthToken,
+} from "./auth.js";
 
 interface PeerSession {
   roomId: string;
@@ -32,6 +41,39 @@ const rooms = new Map<string, Set<WebSocket>>();
  */
 const peerSessions = new WeakMap<WebSocket, PeerSession>();
 const aliveSockets = new WeakSet<WebSocket>();
+
+/**
+ * Authenticated online user presence registry (userId -> { ws, user }).
+ */
+const onlineUsers = new Map<string, { ws: WebSocket; user: OnlineUserSummary }>();
+const socketToUserId = new WeakMap<WebSocket, string>();
+
+function getOnlineUserList(): OnlineUserSummary[] {
+  return Array.from(onlineUsers.values(), (entry) => entry.user);
+}
+
+function broadcastOnlineUsers(): void {
+  const payload = serializeSignalingMessage({
+    type: "online-users",
+    users: getOnlineUserList(),
+  });
+  for (const { ws } of onlineUsers.values()) {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(payload);
+    }
+  }
+}
+
+function removeOnlineUser(ws: WebSocket): void {
+  const userId = socketToUserId.get(ws);
+  if (!userId) return;
+  socketToUserId.delete(ws);
+  const entry = onlineUsers.get(userId);
+  if (entry && entry.ws === ws) {
+    onlineUsers.delete(userId);
+    broadcastOnlineUsers();
+  }
+}
 
 function sendSignaling(ws: WebSocket, message: SignalingMessage): void {
   if (ws.readyState === WebSocket.OPEN) {
@@ -80,9 +122,35 @@ function leaveCurrentRoom(ws: WebSocket): void {
   }
 }
 
-const httpServer = http.createServer((req, res) => {
+async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > 32 * 1024) {
+      throw new Error("Request body too large");
+    }
+    chunks.push(buf);
+  }
+  const raw = Buffer.concat(chunks).toString("utf-8").trim();
+  if (!raw) return {};
+  return JSON.parse(raw) as Record<string, unknown>;
+}
+
+function sendJson(
+  res: http.ServerResponse,
+  statusCode: number,
+  body: Record<string, unknown>
+): void {
+  res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
+  res.end(JSON.stringify(body));
+}
+
+const httpServer = http.createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
   if (req.method === "OPTIONS") {
     res.writeHead(204);
@@ -90,28 +158,80 @@ const httpServer = http.createServer((req, res) => {
     return;
   }
 
-  if (req.url === "/health" || req.url === "/healthz") {
-    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(
-      JSON.stringify({
-        status: "ok",
-        service: "p2p-share-signaling",
-        storage: "none",
-        activeRooms: rooms.size,
-        uptimeSeconds: Math.floor(process.uptime()),
-      })
-    );
+  if (req.method === "POST" && req.url === "/api/auth/register") {
+    try {
+      const body = await readJsonBody(req);
+      const result = await registerUser(
+        String(body.username ?? ""),
+        String(body.email ?? ""),
+        String(body.password ?? "")
+      );
+      sendJson(res, 201, result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Registration failed.";
+      sendJson(res, 400, { error: message });
+    }
     return;
   }
 
-  res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-  res.end(
-    JSON.stringify({
-      service: "Zero-Storage WebRTC Signaling Server",
-      protocol: "ws",
-      note: "Connect via WebSocket to exchange WebRTC SDP and ICE candidates. File payloads are never accepted.",
-    })
-  );
+  if (req.method === "POST" && req.url === "/api/auth/login") {
+    try {
+      const body = await readJsonBody(req);
+      const result = await loginUser(
+        String(body.identifier ?? body.email ?? ""),
+        String(body.password ?? "")
+      );
+      sendJson(res, 200, result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Login failed.";
+      sendJson(res, 401, { error: message });
+    }
+    return;
+  }
+
+  if (req.method === "GET" && req.url === "/api/auth/me") {
+    const authHeader = req.headers.authorization ?? "";
+    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+    const payload = verifyAuthToken(token);
+    if (!payload) {
+      sendJson(res, 401, { error: "Invalid or expired session token." });
+      return;
+    }
+    sendJson(res, 200, {
+      user: {
+        userId: payload.sub,
+        username: payload.username,
+        email: payload.email,
+      },
+    });
+    return;
+  }
+
+  if (req.method === "GET" && req.url === "/api/users/online") {
+    sendJson(res, 200, { users: getOnlineUserList() });
+    return;
+  }
+
+  if (req.url === "/health" || req.url === "/healthz") {
+    const mongoAlive = await pingMongo();
+    sendJson(res, 200, {
+      status: "ok",
+      service: "p2p-share-signaling",
+      storage: "none",
+      mongoConfigured: isMongoConfigured(),
+      mongoAlive,
+      activeRooms: rooms.size,
+      onlineUsers: onlineUsers.size,
+      uptimeSeconds: Math.floor(process.uptime()),
+    });
+    return;
+  }
+
+  sendJson(res, 200, {
+    service: "Zero-Storage WebRTC Signaling Server",
+    protocol: "ws",
+    note: "Connect via WebSocket to exchange WebRTC SDP and ICE candidates. File payloads are never accepted.",
+  });
 });
 
 const wss = new WebSocketServer({
@@ -175,6 +295,57 @@ wss.on("connection", (ws) => {
 
       case "pong": {
         aliveSockets.add(ws);
+        return;
+      }
+
+      case "auth": {
+        const payload = verifyAuthToken(message.token);
+        if (!payload) {
+          sendSignaling(ws, {
+            type: "error",
+            code: "INVALID_MESSAGE",
+            message: "Invalid or expired authentication token.",
+          });
+          return;
+        }
+
+        removeOnlineUser(ws);
+        const user: OnlineUserSummary = {
+          userId: payload.sub,
+          username: payload.username,
+        };
+        onlineUsers.set(payload.sub, { ws, user });
+        socketToUserId.set(ws, payload.sub);
+        broadcastOnlineUsers();
+        return;
+      }
+
+      case "send-invite": {
+        const senderId = socketToUserId.get(ws);
+        if (!senderId) {
+          sendSignaling(ws, {
+            type: "error",
+            code: "INVALID_MESSAGE",
+            message: "Sign in to send direct transfer invites.",
+          });
+          return;
+        }
+        const senderEntry = onlineUsers.get(senderId);
+        const targetEntry = onlineUsers.get(message.targetUserId);
+        if (!senderEntry || !targetEntry || targetEntry.ws.readyState !== WebSocket.OPEN) {
+          sendSignaling(ws, {
+            type: "error",
+            code: "INVALID_MESSAGE",
+            message: "Target user is currently offline.",
+          });
+          return;
+        }
+        sendSignaling(targetEntry.ws, {
+          type: "invite-received",
+          fromUserId: senderEntry.user.userId,
+          fromUsername: senderEntry.user.username,
+          roomId: message.roomId,
+        });
         return;
       }
 
@@ -270,11 +441,13 @@ wss.on("connection", (ws) => {
 
   ws.on("close", () => {
     leaveCurrentRoom(ws);
+    removeOnlineUser(ws);
   });
 
   ws.on("error", (err) => {
     console.error("[signaling] WebSocket error:", err.message);
     leaveCurrentRoom(ws);
+    removeOnlineUser(ws);
   });
 });
 
@@ -302,9 +475,12 @@ function shutdown(signal: string): void {
   }
 
   rooms.clear();
+  onlineUsers.clear();
   wss.close(() => {
     httpServer.close(() => {
-      process.exit(0);
+      void closeMongoConnection().finally(() => {
+        process.exit(0);
+      });
     });
   });
 }
