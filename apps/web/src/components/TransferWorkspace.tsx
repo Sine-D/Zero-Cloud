@@ -29,6 +29,7 @@ import {
   DiskStreamIcon,
   FileDropzone,
   InviteToast,
+  NotificationBell,
   OnlineUsersPanel,
   PeerStatusBadge,
   RoomControls,
@@ -37,6 +38,7 @@ import {
   TransferCard,
   type AuthMode,
   type AuthUser,
+  type IncomingInviteNotification,
 } from "@p2p-share/ui";
 import {
   P2PFileEngine,
@@ -90,6 +92,7 @@ export function TransferWorkspace() {
   const presenceWsRef = useRef<WebSocket | null>(null);
 
   const [roomId, setRoomId] = useState<string | null>(null);
+  const [roomRole, setRoomRole] = useState<"sender" | "receiver">("sender");
   const [status, setStatus] = useState<PeerConnectionStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | undefined>();
   const [transfers, setTransfers] = useState<TransferProgressSnapshot[]>([]);
@@ -105,6 +108,9 @@ export function TransferWorkspace() {
 
   const [onlineUsers, setOnlineUsers] = useState<OnlineUserSummary[]>([]);
   const [recentlyInvitedUserId, setRecentlyInvitedUserId] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<
+    IncomingInviteNotification[]
+  >([]);
   const [pendingInvite, setPendingInvite] =
     useState<InviteReceivedSignalingMessage | null>(null);
 
@@ -159,6 +165,16 @@ export function TransferWorkspace() {
         setOnlineUsers(msg.users);
       } else if (msg.type === "invite-received") {
         setPendingInvite(msg);
+        setNotifications((prev) => [
+          {
+            id: `${msg.fromUserId}-${msg.roomId}-${Date.now()}`,
+            fromUserId: msg.fromUserId,
+            fromUsername: msg.fromUsername,
+            roomId: msg.roomId,
+            receivedAt: Date.now(),
+          },
+          ...prev.filter((n) => n.roomId !== msg.roomId),
+        ]);
       }
     };
 
@@ -196,6 +212,10 @@ export function TransferWorkspace() {
 
     if (roomQuery && isValidRoomId(roomQuery)) {
       if (engine.getRoomId() !== roomQuery) {
+        const savedRole = window.sessionStorage.getItem(
+          `zerocloud_room_role_${roomQuery}`
+        );
+        setRoomRole(savedRole === "sender" ? "sender" : "receiver");
         setRoomId(roomQuery);
         engine.connect(roomQuery);
       }
@@ -203,9 +223,11 @@ export function TransferWorkspace() {
   }, [roomQuery]);
 
   const joinOrStartRoom = useCallback(
-    (targetRoomId: string) => {
+    (targetRoomId: string, role: "sender" | "receiver" = "receiver") => {
       const engine = engineRef.current;
       if (!engine) return;
+      window.sessionStorage.setItem(`zerocloud_room_role_${targetRoomId}`, role);
+      setRoomRole(role);
       setRoomId(targetRoomId);
       engine.connect(targetRoomId);
       router.replace(`/?room=${encodeURIComponent(targetRoomId)}`, {
@@ -217,7 +239,7 @@ export function TransferWorkspace() {
 
   const handleCreateRoom = useCallback(() => {
     const newRoomId = generateRoomId();
-    joinOrStartRoom(newRoomId);
+    joinOrStartRoom(newRoomId, "sender");
   }, [joinOrStartRoom]);
 
   const handleLeaveRoom = useCallback(() => {
@@ -324,7 +346,7 @@ export function TransferWorkspace() {
     (targetUserId: string) => {
       const targetRoomId = roomId ?? generateRoomId();
       if (!roomId) {
-        joinOrStartRoom(targetRoomId);
+        joinOrStartRoom(targetRoomId, "sender");
       }
       const ws = presenceWsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -350,8 +372,24 @@ export function TransferWorkspace() {
     if (!pendingInvite) return;
     const targetRoomId = pendingInvite.roomId;
     setPendingInvite(null);
-    joinOrStartRoom(targetRoomId);
+    setNotifications((prev) => prev.filter((n) => n.roomId !== targetRoomId));
+    joinOrStartRoom(targetRoomId, "receiver");
   }, [pendingInvite, joinOrStartRoom]);
+
+  const handleAcceptNotification = useCallback(
+    (item: IncomingInviteNotification) => {
+      setPendingInvite((prev) =>
+        prev?.roomId === item.roomId ? null : prev
+      );
+      setNotifications((prev) => prev.filter((n) => n.id !== item.id));
+      joinOrStartRoom(item.roomId, "receiver");
+    },
+    [joinOrStartRoom]
+  );
+
+  const handleDeclineNotification = useCallback((id: string) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+  }, []);
 
   const shareUrl = useMemo(() => {
     if (!roomId) return null;
@@ -409,7 +447,14 @@ export function TransferWorkspace() {
             <div className="hidden h-4 w-px bg-white/10 sm:block" />
 
             {authUser ? (
-              <AccountMenu user={authUser} onLogout={handleLogout} />
+              <>
+                <NotificationBell
+                  notifications={notifications}
+                  onAccept={handleAcceptNotification}
+                  onDecline={handleDeclineNotification}
+                />
+                <AccountMenu user={authUser} onLogout={handleLogout} />
+              </>
             ) : (
               <div className="flex items-center gap-2">
                 <button
@@ -565,11 +610,33 @@ export function TransferWorkspace() {
             </div>
 
             <div className={authUser ? "" : "mx-auto max-w-3xl"}>
-              <FileDropzone
-                connectionStatus={status}
-                diskStreamingSupported={diskSupported}
-                onFilesSelected={handleFilesSelected}
-              />
+              {roomRole === "sender" ? (
+                <FileDropzone
+                  connectionStatus={status}
+                  diskStreamingSupported={diskSupported}
+                  onFilesSelected={handleFilesSelected}
+                />
+              ) : transfers.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-3xl border border-white/[0.08] bg-white/[0.02] px-6 py-12 text-center">
+                  <span className="relative flex h-12 w-12 items-center justify-center">
+                    {status !== "connected" ? (
+                      <span className="absolute inset-0 rounded-full border border-emerald-400/30 motion-safe:animate-pulse-ring" />
+                    ) : null}
+                    <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-300 ring-1 ring-inset ring-emerald-400/20">
+                      <ShieldCheck className="h-5 w-5" />
+                    </span>
+                  </span>
+                  <h3 className="mt-4 text-base font-semibold text-white">
+                    {status === "connected"
+                      ? "Connected! Waiting for incoming files…"
+                      : "Connecting to sender…"}
+                  </h3>
+                  <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-zinc-400">
+                    When the sender drops a file, you&apos;ll see a prompt right
+                    here to save it straight to your disk.
+                  </p>
+                </div>
+              ) : null}
             </div>
 
             {/* Live Transfer Queue */}
