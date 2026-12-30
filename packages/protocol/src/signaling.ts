@@ -1,0 +1,259 @@
+import { ROOM_ID_REGEX } from "./constants.js";
+
+/**
+ * Environment-agnostic WebRTC SDP payload (compatible with DOM RTCSessionDescriptionInit).
+ */
+export interface SessionDescriptionPayload {
+  type: "offer" | "answer" | "pranswer" | "rollback";
+  sdp?: string;
+}
+
+/**
+ * Environment-agnostic WebRTC ICE candidate payload (compatible with DOM RTCIceCandidateInit).
+ */
+export interface IceCandidatePayload {
+  candidate?: string;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+  usernameFragment?: string | null;
+}
+
+export type SignalingErrorCode =
+  | "ROOM_FULL"
+  | "INVALID_ROOM"
+  | "INVALID_MESSAGE"
+  | "NOT_IN_ROOM";
+
+export interface JoinSignalingMessage {
+  type: "join";
+  roomId: string;
+  peerId: string;
+}
+
+export interface JoinedSignalingMessage {
+  type: "joined";
+  roomId: string;
+  peerId: string;
+  peerCount: number;
+}
+
+export interface PeerJoinedSignalingMessage {
+  type: "peer-joined";
+  roomId: string;
+  peerId: string;
+}
+
+export interface PeerLeftSignalingMessage {
+  type: "peer-left";
+  roomId: string;
+  peerId?: string;
+}
+
+export interface OfferSignalingMessage {
+  type: "offer";
+  roomId: string;
+  sdp: SessionDescriptionPayload;
+  peerId?: string;
+}
+
+export interface AnswerSignalingMessage {
+  type: "answer";
+  roomId: string;
+  sdp: SessionDescriptionPayload;
+  peerId?: string;
+}
+
+export interface IceCandidateSignalingMessage {
+  type: "ice-candidate";
+  roomId: string;
+  candidate: IceCandidatePayload;
+  peerId?: string;
+}
+
+export interface ErrorSignalingMessage {
+  type: "error";
+  code: SignalingErrorCode;
+  message: string;
+}
+
+export interface PingSignalingMessage {
+  type: "ping";
+}
+
+export interface PongSignalingMessage {
+  type: "pong";
+}
+
+export type RelayedSignalingMessage =
+  | OfferSignalingMessage
+  | AnswerSignalingMessage
+  | IceCandidateSignalingMessage;
+
+export type SignalingMessage =
+  | JoinSignalingMessage
+  | JoinedSignalingMessage
+  | PeerJoinedSignalingMessage
+  | PeerLeftSignalingMessage
+  | OfferSignalingMessage
+  | AnswerSignalingMessage
+  | IceCandidateSignalingMessage
+  | ErrorSignalingMessage
+  | PingSignalingMessage
+  | PongSignalingMessage;
+
+export function isValidRoomId(value: unknown): value is string {
+  return typeof value === "string" && ROOM_ID_REGEX.test(value);
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isValidSdp(value: unknown): value is SessionDescriptionPayload {
+  if (!isObjectRecord(value)) return false;
+  const validTypes = ["offer", "answer", "pranswer", "rollback"];
+  if (typeof value.type !== "string" || !validTypes.includes(value.type)) {
+    return false;
+  }
+  if (value.sdp !== undefined && typeof value.sdp !== "string") {
+    return false;
+  }
+  return true;
+}
+
+function isValidCandidate(value: unknown): value is IceCandidatePayload {
+  if (!isObjectRecord(value)) return false;
+  if (value.candidate !== undefined && typeof value.candidate !== "string") {
+    return false;
+  }
+  if (
+    value.sdpMid !== undefined &&
+    value.sdpMid !== null &&
+    typeof value.sdpMid !== "string"
+  ) {
+    return false;
+  }
+  if (
+    value.sdpMLineIndex !== undefined &&
+    value.sdpMLineIndex !== null &&
+    typeof value.sdpMLineIndex !== "number"
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Safely parses and validates incoming JSON signaling messages.
+ * Returns null if malformed or unrecognized.
+ */
+export function parseSignalingMessage(raw: string): SignalingMessage | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+
+  if (!isObjectRecord(parsed) || typeof parsed.type !== "string") {
+    return null;
+  }
+
+  switch (parsed.type) {
+    case "ping":
+      return { type: "ping" };
+
+    case "pong":
+      return { type: "pong" };
+
+    case "join":
+      if (!isValidRoomId(parsed.roomId)) return null;
+      if (typeof parsed.peerId !== "string" || parsed.peerId.length < 2 || parsed.peerId.length > 64) {
+        return null;
+      }
+      return {
+        type: "join",
+        roomId: parsed.roomId,
+        peerId: parsed.peerId,
+      };
+
+    case "joined":
+      if (!isValidRoomId(parsed.roomId) || typeof parsed.peerId !== "string" || typeof parsed.peerCount !== "number") {
+        return null;
+      }
+      return {
+        type: "joined",
+        roomId: parsed.roomId,
+        peerId: parsed.peerId,
+        peerCount: parsed.peerCount,
+      };
+
+    case "peer-joined":
+      if (!isValidRoomId(parsed.roomId) || typeof parsed.peerId !== "string") {
+        return null;
+      }
+      return {
+        type: "peer-joined",
+        roomId: parsed.roomId,
+        peerId: parsed.peerId,
+      };
+
+    case "peer-left":
+      if (!isValidRoomId(parsed.roomId)) return null;
+      return {
+        type: "peer-left",
+        roomId: parsed.roomId,
+        peerId: typeof parsed.peerId === "string" ? parsed.peerId : undefined,
+      };
+
+    case "offer":
+      if (!isValidRoomId(parsed.roomId) || !isValidSdp(parsed.sdp)) {
+        return null;
+      }
+      return {
+        type: "offer",
+        roomId: parsed.roomId,
+        sdp: parsed.sdp,
+        peerId: typeof parsed.peerId === "string" ? parsed.peerId : undefined,
+      };
+
+    case "answer":
+      if (!isValidRoomId(parsed.roomId) || !isValidSdp(parsed.sdp)) {
+        return null;
+      }
+      return {
+        type: "answer",
+        roomId: parsed.roomId,
+        sdp: parsed.sdp,
+        peerId: typeof parsed.peerId === "string" ? parsed.peerId : undefined,
+      };
+
+    case "ice-candidate":
+      if (!isValidRoomId(parsed.roomId) || !isValidCandidate(parsed.candidate)) {
+        return null;
+      }
+      return {
+        type: "ice-candidate",
+        roomId: parsed.roomId,
+        candidate: parsed.candidate,
+        peerId: typeof parsed.peerId === "string" ? parsed.peerId : undefined,
+      };
+
+    case "error":
+      if (typeof parsed.code !== "string" || typeof parsed.message !== "string") {
+        return null;
+      }
+      return {
+        type: "error",
+        code: parsed.code as SignalingErrorCode,
+        message: parsed.message,
+      };
+
+    default:
+      return null;
+  }
+}
+
+export function serializeSignalingMessage(message: SignalingMessage): string {
+  return JSON.stringify(message);
+}
