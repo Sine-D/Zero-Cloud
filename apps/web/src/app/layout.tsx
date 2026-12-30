@@ -18,6 +18,20 @@ export const metadata: Metadata = {
   title: "Zero Cloud",
   description:
     "Stream 10GB+ files and 4K videos directly between devices over encrypted WebRTC. No uploads, no cloud storage, no size limits.",
+  openGraph: {
+    title: "Zero Cloud — Send files of any size, 100% private",
+    description:
+      "Your files travel straight from your device to your receiver's — encrypted end-to-end, never uploaded or stored on any server.",
+    type: "website",
+    images: [{ url: "/logo.png", width: 512, height: 512, alt: "Zero Cloud" }],
+  },
+  twitter: {
+    card: "summary",
+    title: "Zero Cloud — Direct P2P File Transfer",
+    description:
+      "Send 10GB+ files straight between devices with zero cloud storage.",
+    images: ["/logo.png"],
+  },
 };
 
 export const viewport: Viewport = {
