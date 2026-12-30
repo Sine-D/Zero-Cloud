@@ -10,6 +10,7 @@
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-FFC131?style=for-the-badge&logo=tauri&logoColor=black)](https://v2.tauri.app/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](./LICENSE)
+[![Tests](https://img.shields.io/badge/Tests-Passing-10B981?style=for-the-badge&logo=checkmarx&logoColor=white)](#-automated-testing)
 
 Stream **10GB+ files and 4K videos** directly from device to device with **$0 cloud storage cost**, **zero database**, and **direct-to-disk streaming**.
 
@@ -163,3 +164,14 @@ pnpm --filter @p2p-share/desktop tauri:build
 | `apps/desktop` | `VITE_TURN_USER` | *(empty)* | Optional TURN username |
 | `apps/desktop` | `VITE_TURN_PASS` | *(empty)* | Optional TURN credential |
 
+
+
+---
+
+## 📚 Interactive API Documentation (Swagger & Postman)
+
+- **Swagger UI (Interactive):** Start `apps/signaling` and open **`http://localhost:8081/api-docs`** (or `https://your-signaling-url.onrender.com/api-docs` in production).
+- **OpenAPI 3.0 Spec:** Available at **`/openapi.json`**.
+- **Postman Collection:** Ready to import from [`docs/postman_collection.json`](./docs/postman_collection.json).
+
+[![Import to Postman](https://img.shields.io/badge/Import%20to-Postman-FF6C37?style=for-the-badge&logo=postman&logoColor=white)](./docs/postman_collection.json)
