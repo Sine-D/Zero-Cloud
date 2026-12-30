@@ -15,6 +15,8 @@ import {
   Hourglass,
   Image as ImageIcon,
   Music,
+  Pause,
+  Play,
   ShieldCheck,
   X,
   XCircle,
@@ -32,6 +34,8 @@ export interface TransferCardProps {
   transfer: TransferProgressSnapshot;
   diskStreamingSupported: boolean;
   onCancel: (id: string) => void;
+  onPause?: (id: string) => void;
+  onResume?: (id: string) => void;
   onAcceptIncoming?: (id: string, mode?: TransferStorageMode) => void;
 }
 
@@ -82,6 +86,11 @@ const STATUS_CHIPS: Record<TransferStatus, { label: string; className: string; i
     className: "bg-indigo-500/10 text-indigo-200 ring-indigo-400/20",
     icon: <Gauge className="h-3 w-3" />,
   },
+  paused: {
+    label: "Paused",
+    className: "bg-amber-500/10 text-amber-200 ring-amber-400/20",
+    icon: <Pause className="h-3 w-3" />,
+  },
   completed: {
     label: "Complete",
     className: "bg-emerald-500/10 text-emerald-300 ring-emerald-400/20",
@@ -109,11 +118,22 @@ function getBarClasses(status: TransferStatus, isSend: boolean): string {
 }
 
 export const TransferCard: React.FC<TransferCardProps> = React.memo(
-  ({ transfer, diskStreamingSupported, onCancel, onAcceptIncoming }: TransferCardProps) => {
+  ({
+    transfer,
+    diskStreamingSupported,
+    onCancel,
+    onPause,
+    onResume,
+    onAcceptIncoming,
+  }: TransferCardProps) => {
     const isSend = transfer.direction === "send";
     const isStreaming = transfer.status === "transferring";
+    const isPaused = transfer.status === "paused";
     const isActive =
-      isStreaming || transfer.status === "queued" || transfer.status === "awaiting-accept";
+      isStreaming ||
+      isPaused ||
+      transfer.status === "queued" ||
+      transfer.status === "awaiting-accept";
     const isDone = transfer.status === "completed";
 
     const progress = isDone ? 100 : Math.min(100, Math.max(0, transfer.progress));
@@ -192,6 +212,30 @@ export const TransferCard: React.FC<TransferCardProps> = React.memo(
                     {chip.label}
                   </span>
                 )}
+
+                {isStreaming && onPause ? (
+                  <button
+                    type="button"
+                    onClick={() => onPause(transfer.id)}
+                    aria-label={`Pause ${transfer.name}`}
+                    title="Pause transfer"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-amber-500/10 hover:text-amber-300"
+                  >
+                    <Pause className="h-4 w-4" />
+                  </button>
+                ) : null}
+
+                {isPaused && onResume ? (
+                  <button
+                    type="button"
+                    onClick={() => onResume(transfer.id)}
+                    aria-label={`Resume ${transfer.name}`}
+                    title="Resume transfer"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-emerald-300 transition-colors hover:bg-emerald-500/15"
+                  >
+                    <Play className="h-4 w-4" />
+                  </button>
+                ) : null}
 
                 {isActive ? (
                   <button
