@@ -447,13 +447,13 @@ export function TransferWorkspace() {
               </div>
 
               <h1 className="mt-5 bg-gradient-to-b from-white via-white to-zinc-400 bg-clip-text text-3xl font-bold tracking-tight text-transparent sm:text-5xl sm:leading-[1.12]">
-                Move 10GB+ files straight between devices.
+                Send files of any size. Zero cloud, 100% private.
               </h1>
 
               <p className="mt-4 text-sm leading-relaxed text-zinc-400 sm:text-base">
-                Stream 4K videos and massive archives directly to disk over
-                encrypted WebRTC. No cloud uploads, no size caps, and zero
-                waiting twice.
+                Your files travel straight from your device to your
+                receiver&apos;s — encrypted end-to-end, never uploaded or stored
+                on any server.
               </p>
             </div>
 
@@ -539,7 +539,7 @@ export function TransferWorkspace() {
                 authUser ? "lg:grid-cols-12" : "mx-auto max-w-3xl"
               }`}
             >
-              <div className={`space-y-6 ${authUser ? "lg:col-span-7" : ""}`}>
+              <div className={authUser ? "lg:col-span-7" : ""}>
                 <RoomControls
                   roomId={roomId}
                   shareUrl={shareUrl}
@@ -547,12 +547,6 @@ export function TransferWorkspace() {
                   onCreateRoom={handleCreateRoom}
                   onJoinRoom={joinOrStartRoom}
                   onLeaveRoom={handleLeaveRoom}
-                />
-
-                <FileDropzone
-                  connectionStatus={status}
-                  diskStreamingSupported={diskSupported}
-                  onFilesSelected={handleFilesSelected}
                 />
               </div>
 
@@ -568,6 +562,14 @@ export function TransferWorkspace() {
                   />
                 </div>
               ) : null}
+            </div>
+
+            <div className={authUser ? "" : "mx-auto max-w-3xl"}>
+              <FileDropzone
+                connectionStatus={status}
+                diskStreamingSupported={diskSupported}
+                onFilesSelected={handleFilesSelected}
+              />
             </div>
 
             {/* Live Transfer Queue */}
