@@ -1,0 +1,26 @@
+{
+  "name": "p2p-share",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-storage WebRTC peer-to-peer file and video transfer monorepo (Web + Tauri Desktop + Signaling)",
+  "packageManager": "pnpm@9.15.4",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "postinstall": "tsc -p packages/protocol/tsconfig.json && tsc -p packages/ui/tsconfig.json",
+    "build:packages": "tsc -p packages/protocol/tsconfig.json && tsc -p packages/ui/tsconfig.json",
+    "build": "pnpm run build:packages && pnpm --filter @p2p-share/signaling build && pnpm --filter @p2p-share/web build && pnpm --filter @p2p-share/desktop build",
+    "dev:signaling": "pnpm --filter @p2p-share/signaling dev",
+    "dev:web": "pnpm --filter @p2p-share/web dev",
+    "dev:desktop": "pnpm --filter @p2p-share/desktop tauri:dev",
+    "typecheck": "pnpm run build:packages && pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
