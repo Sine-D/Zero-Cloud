@@ -47,3 +47,12 @@ export {
 } from "./UserAvatar";
 
 export { CreatorCreditFooter } from "./CreatorCreditFooter";
+
+export {
+  CreateRoomIcon,
+  JoinRoomIcon,
+  SpeedBoltIcon,
+  DiskStreamIcon,
+  BackpressureChipIcon,
+  ShieldLockIcon,
+} from "./PremiumIcons";
