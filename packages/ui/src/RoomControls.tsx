@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import {
+  ArrowDownToLine,
   ArrowRight,
+  ArrowUpFromLine,
   Check,
   Copy,
   Hash,
@@ -8,11 +10,9 @@ import {
   Link2,
   LogOut,
   Monitor,
-  Plus,
   QrCode,
   X,
 } from "lucide-react";
-import { CreateRoomIcon, JoinRoomIcon } from "./PremiumIcons";
 import { QRCodeSVG } from "qrcode.react";
 import { isValidRoomId, type PeerConnectionStatus } from "@p2p-share/protocol";
 
@@ -174,19 +174,19 @@ export const RoomControls: React.FC<RoomControlsProps> = ({
     return (
       <section className="rounded-[28px] border border-white/[0.08] bg-gradient-to-b from-white/[0.06] to-white/[0.01] p-2 shadow-2xl shadow-black/50">
         <div className="grid gap-2 md:grid-cols-2">
-          {/* Create */}
+          {/* Send Files */}
           <div className="relative flex flex-col overflow-hidden rounded-[22px] bg-gradient-to-br from-indigo-600/25 via-violet-600/10 to-transparent p-6 ring-1 ring-inset ring-indigo-400/20 sm:p-7">
             <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-indigo-500/25 blur-3xl" />
 
             <span className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow ring-1 ring-white/20">
-              <CreateRoomIcon className="h-5 w-5" />
+              <ArrowUpFromLine className="h-5 w-5" />
             </span>
             <h2 className="relative mt-5 text-lg font-semibold tracking-tight text-white">
-              Start a new room
+              Send files
             </h2>
             <p className="relative mt-1.5 text-sm leading-relaxed text-zinc-300/80">
-              Get a private, single-use link. Anyone who opens it connects
-              straight to your device.
+              Start a private transfer session and share your link, QR code, or
+              invite an online peer.
             </p>
 
             <button
@@ -194,30 +194,32 @@ export const RoomControls: React.FC<RoomControlsProps> = ({
               onClick={onCreateRoom}
               className="group/btn relative mt-6 inline-flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-5 py-3 text-sm font-semibold text-white shadow-glow transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 active:scale-[0.99] md:mt-auto"
             >
-              <Plus className="h-4 w-4" />
-              Create room
+              Start sending
               <ArrowRight className="h-4 w-4 transition-transform group-hover/btn:translate-x-0.5" />
             </button>
           </div>
 
-          {/* Join */}
+          {/* Receive Files */}
           <form
             onSubmit={handleJoinSubmit}
-            className="flex flex-col rounded-[22px] bg-zinc-950/60 p-6 ring-1 ring-inset ring-white/[0.06] sm:p-7"
+            className="relative flex flex-col overflow-hidden rounded-[22px] bg-gradient-to-br from-indigo-600/25 via-violet-600/10 to-transparent p-6 ring-1 ring-inset ring-indigo-400/20 sm:p-7"
           >
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/[0.05] text-zinc-200 ring-1 ring-inset ring-white/10">
-              <JoinRoomIcon className="h-5 w-5" />
+            <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-indigo-500/25 blur-3xl" />
+
+            <span className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300 ring-1 ring-inset ring-emerald-400/25">
+              <ArrowDownToLine className="h-5 w-5" />
             </span>
             <h2 className="mt-5 text-lg font-semibold tracking-tight text-white">
-              Join with a code
+              Receive files
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">
-              Paste a room code or invite link from the web or desktop app.
+              Enter the transfer code or paste an invite link from the sender to
+              save straight to disk.
             </p>
 
             <div className="mt-6 md:mt-auto">
               <label htmlFor="join-room-input" className="sr-only">
-                Room code or invite link
+                Transfer code or invite link
               </label>
               <div className="relative">
                 <Hash className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
@@ -231,17 +233,17 @@ export const RoomControls: React.FC<RoomControlsProps> = ({
                     setJoinInput(e.target.value);
                     if (joinError) setJoinError(null);
                   }}
-                  placeholder="k7m4-p9x2 or paste link"
+                  placeholder="Enter code (e.g. k7m4-p9x2)"
                   aria-invalid={joinError ? true : undefined}
                   aria-describedby={joinError ? "join-room-error" : undefined}
-                  className="w-full rounded-xl border border-white/10 bg-white/[0.03] py-3 pl-10 pr-24 font-mono text-sm text-zinc-100 outline-none transition placeholder:font-sans placeholder:text-zinc-600 focus:border-indigo-400/60 focus:bg-white/[0.05] focus:ring-4 focus:ring-indigo-500/10"
+                  className="w-full rounded-xl border border-white/10 bg-white/[0.03] py-3 pl-10 pr-28 font-mono text-sm text-zinc-100 outline-none transition placeholder:font-sans placeholder:text-zinc-600 focus:border-emerald-400/60 focus:bg-white/[0.05] focus:ring-4 focus:ring-emerald-500/10"
                 />
                 <button
                   type="submit"
                   disabled={!joinInput.trim()}
                   className="absolute right-1.5 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-900 transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-zinc-500"
                 >
-                  Join
+                  Receive
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
