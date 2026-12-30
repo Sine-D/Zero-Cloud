@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import {
   FolderOpen,
+  FolderUp,
   HardDrive,
   Infinity as InfinityIcon,
   Layers,
@@ -15,12 +16,42 @@ export interface FileDropzoneProps {
   diskStreamingSupported?: boolean;
 }
 
+interface FileSystemEntryLike {
+  isFile: boolean;
+  isDirectory: boolean;
+  file?: (cb: (file: File) => void, errCb?: (err: unknown) => void) => void;
+  createReader?: () => {
+    readEntries: (cb: (entries: FileSystemEntryLike[]) => void) => void;
+  };
+}
+
+async function readEntryFiles(entry: FileSystemEntryLike): Promise<File[]> {
+  if (entry.isFile && entry.file) {
+    return new Promise<File[]>((resolve) => {
+      entry.file!(
+        (file) => resolve([file]),
+        () => resolve([])
+      );
+    });
+  }
+  if (entry.isDirectory && entry.createReader) {
+    const reader = entry.createReader();
+    const entries = await new Promise<FileSystemEntryLike[]>((resolve) => {
+      reader.readEntries(resolve);
+    });
+    const nested = await Promise.all(entries.map((child) => readEntryFiles(child)));
+    return nested.flat();
+  }
+  return [];
+}
+
 export const FileDropzone: React.FC<FileDropzoneProps> = ({
   connectionStatus,
   onFilesSelected,
   diskStreamingSupported,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   const isDisabled = connectionStatus === "idle" || connectionStatus === "error";
@@ -42,11 +73,28 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
     setIsDragging(false);
   };
 
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
     if (isDisabled) return;
+
+    const items = Array.from(e.dataTransfer.items ?? []);
+    const entries: FileSystemEntryLike[] = [];
+    for (const item of items) {
+      const fn = (item as unknown as { webkitGetAsEntry?: () => FileSystemEntryLike | null })
+        .webkitGetAsEntry;
+      const entry = fn?.call(item);
+      if (entry) entries.push(entry);
+    }
+
+    if (entries.some((entry) => entry.isDirectory)) {
+      const collected = (await Promise.all(entries.map(readEntryFiles))).flat();
+      if (collected.length > 0) {
+        onFilesSelected(collected);
+      }
+      return;
+    }
 
     const droppedFiles = Array.from(e.dataTransfer.files);
     if (droppedFiles.length > 0) {
@@ -102,6 +150,15 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
         className="hidden"
         disabled={isDisabled}
       />
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        {...({ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
+        onChange={handleInputChange}
+        className="hidden"
+        disabled={isDisabled}
+      />
 
       <div
         aria-hidden="true"
@@ -132,10 +189,24 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
           : "Add files now — they start streaming the moment your peer connects."}
       </p>
 
-      <span className="mt-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-medium text-zinc-200 transition-colors group-hover:border-white/20 group-hover:bg-white/[0.08]">
-        <FolderOpen className="h-4 w-4 text-zinc-400" />
-        Browse files
-      </span>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+        <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-medium text-zinc-200 transition-colors group-hover:border-white/20 group-hover:bg-white/[0.08]">
+          <FolderOpen className="h-4 w-4 text-zinc-400" />
+          Browse files
+        </span>
+        <button
+          type="button"
+          disabled={isDisabled}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!isDisabled) folderInputRef.current?.click();
+          }}
+          className="inline-flex items-center gap-2 rounded-full border border-indigo-400/25 bg-indigo-500/10 px-4 py-2 text-sm font-medium text-indigo-200 transition-colors hover:bg-indigo-500/20 disabled:cursor-not-allowed"
+        >
+          <FolderUp className="h-4 w-4 text-indigo-300" />
+          Browse folder
+        </button>
+      </div>
 
       <div className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-zinc-500">
         <span className="inline-flex items-center gap-1.5">
