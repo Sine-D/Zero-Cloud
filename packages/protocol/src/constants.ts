@@ -1,0 +1,37 @@
+/**
+ * Core WebRTC DataChannel & Signaling protocol constants.
+ * Tuned for 10GB+ zero-storage P2P file and video streaming without RAM spikes.
+ */
+
+/** 64 KB binary slice size — optimal balance across SCTP MTU fragmentation and throughput */
+export const DEFAULT_CHUNK_SIZE = 64 * 1024;
+
+/** Resume DataChannel pumping when buffered bytes drop at or below 512 KB */
+export const BUFFERED_AMOUNT_LOW_THRESHOLD = 512 * 1024;
+
+/** Pause DataChannel pumping when buffered bytes exceed 4 MB */
+export const MAX_BUFFERED_AMOUNT = 4 * 1024 * 1024;
+
+/** Warn users on fallback browsers (no File System Access API) above 500 MB */
+export const FALLBACK_BLOB_WARNING_BYTES = 500 * 1024 * 1024;
+
+/** Strict 1-to-1 P2P room capacity */
+export const MAX_PEERS_PER_ROOM = 2;
+
+/** Maximum allowed signaling JSON frame payload (64 KB) */
+export const MAX_SIGNALING_PAYLOAD_BYTES = 64 * 1024;
+
+/** Ordered, reliable WebRTC DataChannel label */
+export const DATA_CHANNEL_LABEL = "p2p-file-stream";
+
+/** Public Google STUN servers for NAT traversal */
+export const DEFAULT_STUN_SERVERS = [
+  "stun:stun.l.google.com:19302",
+  "stun:stun1.l.google.com:19302",
+] as const;
+
+/** Allowed room identifier format (4-64 URL-safe characters) */
+export const ROOM_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
+
+/** WebSocket keepalive interval in milliseconds */
+export const SIGNALING_HEARTBEAT_MS = 25_000;
