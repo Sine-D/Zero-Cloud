@@ -1,7 +1,9 @@
 import type { Config } from "tailwindcss";
+import uiPreset from "../../packages/ui/tailwind.preset";
 
 const config: Config = {
   darkMode: "class",
+  presets: [uiPreset as Partial<Config>],
   content: [
     "./index.html",
     "./src/**/*.{ts,tsx}",
@@ -15,7 +17,6 @@ const config: Config = {
           "ui-sans-serif",
           "system-ui",
           "-apple-system",
-          "BlinkMacSystemFont",
           "Segoe UI",
           "Roboto",
           "sans-serif",
@@ -25,7 +26,6 @@ const config: Config = {
           "ui-monospace",
           "SFMono-Regular",
           "Menlo",
-          "Monaco",
           "Consolas",
           "monospace",
         ],
