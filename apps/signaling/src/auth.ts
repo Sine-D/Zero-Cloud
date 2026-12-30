@@ -1,12 +1,22 @@
 import crypto from "node:crypto";
+import dns from "node:dns";
 import { MongoClient, ObjectId, type Collection, type Db } from "mongodb";
+
+// Bypass ISP/Windows DNS resolvers that refuse MongoDB Atlas SRV lookups
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
 export interface UserDocument {
   _id?: ObjectId;
+  userNumber?: number;
   username: string;
   email: string;
   passwordHash: string;
   createdAt: Date;
+}
+
+interface CounterDocument {
+  _id: string;
+  seq: number;
 }
 
 export interface PublicUser {
@@ -47,7 +57,7 @@ export async function getUsersCollection(): Promise<Collection<UserDocument>> {
 
   mongoClient = new MongoClient(MONGODB_URI);
   await mongoClient.connect();
-  dbInstance = mongoClient.db();
+  dbInstance = mongoClient.db(process.env.MONGODB_DB ?? "ZeroCloud");
   usersCollection = dbInstance.collection<UserDocument>("users");
 
   await usersCollection.createIndex({ email: 1 }, { unique: true });
@@ -160,6 +170,20 @@ export function verifyAuthToken(token: string): AuthTokenPayload | null {
   }
 }
 
+async function getNextUserNumber(): Promise<number> {
+  await getUsersCollection();
+  if (!dbInstance) {
+    throw new Error("MongoDB database instance is not initialized.");
+  }
+  const counters = dbInstance.collection<CounterDocument>("counters");
+  const result = await counters.findOneAndUpdate(
+    { _id: "users" },
+    { $inc: { seq: 1 } },
+    { upsert: true, returnDocument: "after" }
+  );
+  return result?.seq ?? 1;
+}
+
 export async function registerUser(
   username: string,
   email: string,
@@ -190,7 +214,9 @@ export async function registerUser(
     );
   }
 
+  const userNumber = await getNextUserNumber();
   const doc: UserDocument = {
+    userNumber,
     username: cleanUsername,
     email: cleanEmail,
     passwordHash: hashPassword(password),
