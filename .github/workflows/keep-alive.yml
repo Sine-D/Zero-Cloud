@@ -1,0 +1,21 @@
+name: Keep-Alive — Signaling & MongoDB
+
+on:
+  schedule:
+    # Ping every 10 minutes to prevent Railway/Render & MongoDB Atlas free-tier sleep
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    name: Wake Signaling & MongoDB
+    runs-on: ubuntu-latest
+    if: ${{ vars.SIGNALING_HEALTH_URL != '' }}
+
+    steps:
+      - name: Ping /health endpoint
+        run: |
+          curl --fail --silent --show-error --max-time 20 "${{ vars.SIGNALING_HEALTH_URL }}"
