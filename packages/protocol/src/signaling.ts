@@ -84,6 +84,34 @@ export interface PongSignalingMessage {
   type: "pong";
 }
 
+export interface OnlineUserSummary {
+  userId: string;
+  username: string;
+}
+
+export interface PresenceAuthSignalingMessage {
+  type: "auth";
+  token: string;
+}
+
+export interface OnlineUsersSignalingMessage {
+  type: "online-users";
+  users: OnlineUserSummary[];
+}
+
+export interface SendInviteSignalingMessage {
+  type: "send-invite";
+  targetUserId: string;
+  roomId: string;
+}
+
+export interface InviteReceivedSignalingMessage {
+  type: "invite-received";
+  fromUserId: string;
+  fromUsername: string;
+  roomId: string;
+}
+
 export type RelayedSignalingMessage =
   | OfferSignalingMessage
   | AnswerSignalingMessage
@@ -99,7 +127,11 @@ export type SignalingMessage =
   | IceCandidateSignalingMessage
   | ErrorSignalingMessage
   | PingSignalingMessage
-  | PongSignalingMessage;
+  | PongSignalingMessage
+  | PresenceAuthSignalingMessage
+  | OnlineUsersSignalingMessage
+  | SendInviteSignalingMessage
+  | InviteReceivedSignalingMessage;
 
 export function isValidRoomId(value: unknown): value is string {
   return typeof value === "string" && ROOM_ID_REGEX.test(value);
@@ -247,6 +279,57 @@ export function parseSignalingMessage(raw: string): SignalingMessage | null {
         type: "error",
         code: parsed.code as SignalingErrorCode,
         message: parsed.message,
+      };
+
+    case "auth":
+      if (typeof parsed.token !== "string" || parsed.token.length < 10) {
+        return null;
+      }
+      return {
+        type: "auth",
+        token: parsed.token,
+      };
+
+    case "online-users":
+      if (!Array.isArray(parsed.users)) {
+        return null;
+      }
+      return {
+        type: "online-users",
+        users: parsed.users.filter(
+          (u): u is OnlineUserSummary =>
+            isObjectRecord(u) &&
+            typeof u.userId === "string" &&
+            typeof u.username === "string"
+        ),
+      };
+
+    case "send-invite":
+      if (
+        typeof parsed.targetUserId !== "string" ||
+        !isValidRoomId(parsed.roomId)
+      ) {
+        return null;
+      }
+      return {
+        type: "send-invite",
+        targetUserId: parsed.targetUserId,
+        roomId: parsed.roomId,
+      };
+
+    case "invite-received":
+      if (
+        typeof parsed.fromUserId !== "string" ||
+        typeof parsed.fromUsername !== "string" ||
+        !isValidRoomId(parsed.roomId)
+      ) {
+        return null;
+      }
+      return {
+        type: "invite-received",
+        fromUserId: parsed.fromUserId,
+        fromUsername: parsed.fromUsername,
+        roomId: parsed.roomId,
       };
 
     default:
