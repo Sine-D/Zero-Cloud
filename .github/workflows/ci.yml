@@ -1,0 +1,56 @@
+name: CI — Monorepo Build & Typecheck
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build & Typecheck (${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared workspace packages
+        run: pnpm run build:packages
+
+      - name: Typecheck all packages and apps
+        run: pnpm run typecheck
+
+      - name: Build signaling server
+        run: pnpm --filter @p2p-share/signaling build
+
+      - name: Build Next.js web app
+        run: pnpm --filter @p2p-share/web build
+
+      - name: Build desktop Vite bundle
+        run: pnpm --filter @p2p-share/desktop build
