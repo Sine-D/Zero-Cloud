@@ -20,8 +20,8 @@ interface StatusVisual {
 const STATUS_VISUALS: Record<PeerConnectionStatus, StatusVisual> = {
   idle: {
     label: "Ready",
-    pill: "border-white/10 bg-white/[0.04] text-zinc-300",
-    dot: "bg-zinc-500",
+    pill: "border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-200",
+    dot: "bg-emerald-400",
     ping: false,
   },
   waiting: {
