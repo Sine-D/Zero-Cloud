@@ -24,12 +24,12 @@ const protocol = await import(
 
 test("Frontend P2P: 10GB+ chunk slicing & filename sanitization", () => {
   const tenGb = 10 * 1024 * 1024 * 1024;
-  assert.equal(protocol.calculateTotalChunks(tenGb), 163840);
+  assert.equal(protocol.calculateTotalChunks(tenGb), 40960);
   assert.equal(protocol.sanitizeFileName("../../secret/video.mp4"), "video.mp4");
 });
 
-test("Frontend P2P: 64KB chunking + 4MB/512KB backpressure integrity", () => {
-  const size = 5 * 1024 * 1024 + 777;
+test("Frontend P2P: 256KB chunking + 16MB/4MB backpressure integrity", () => {
+  const size = 18 * 1024 * 1024 + 777;
   const src = crypto.randomBytes(size);
   const expected = crypto.createHash("sha256").update(src).digest("hex");
 
