@@ -96,11 +96,20 @@ interface IncomingTransferContext {
   earlyChunks: ArrayBuffer[];
   bytesReceived: number;
   doneReceived: boolean;
+  expectedSha256?: string;
   cancelled: boolean;
   startedAt: number;
   lastSampleTime: number;
   lastSampleBytes: number;
   smoothedSpeed: number;
+}
+
+const HASH_LIMIT_BYTES = 256 * 1024 * 1024;
+
+async function computeSha256Hex(buffer: ArrayBuffer): Promise<string | undefined> {
+  if (typeof globalThis.crypto?.subtle === "undefined") return undefined;
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", buffer);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 const UI_THROTTLE_MS = 80;
@@ -886,10 +895,16 @@ export class P2PFileEngine {
       }
       if (signal.aborted) return;
 
-      // Step 3: Send JSON completion frame
+      // Step 3: Send JSON completion frame (with SHA-256 integrity hash for <=256MB files)
+      let sha256: string | undefined;
+      if (file.size <= HASH_LIMIT_BYTES) {
+        sha256 = await computeSha256Hex(await file.arrayBuffer()).catch(() => undefined);
+      }
+
       this.sendControlMessage({
         type: "done",
         id,
+        sha256,
       });
 
       this.updateTransfer(
@@ -1041,6 +1056,7 @@ export class P2PFileEngine {
         const incoming = this.incomingContexts.get(control.id);
         if (incoming) {
           incoming.doneReceived = true;
+          incoming.expectedSha256 = control.sha256;
           const snap = this.transfers.get(control.id);
           if (snap && snap.status === "transferring") {
             void this.finalizeIncomingTransfer(control.id);
@@ -1195,6 +1211,9 @@ export class P2PFileEngine {
     const { meta } = incoming;
 
     try {
+      let verified: boolean | undefined;
+      let previewUrl: string | undefined;
+
       if (incoming.storageMode === "disk-stream" && incoming.writable) {
         const writable = incoming.writable;
         await incoming.writeChain;
@@ -1202,11 +1221,25 @@ export class P2PFileEngine {
         await writable.close();
         incoming.writable = null;
       } else {
-        // Fallback method: assemble Blob and trigger automatic browser download
+        // Fallback method: assemble Blob, verify SHA-256, generate media preview & download
         const blob = new Blob(incoming.memoryChunks as BlobPart[], {
           type: meta.mime || "application/octet-stream",
         });
         incoming.memoryChunks = [];
+
+        if (incoming.expectedSha256 && meta.size <= HASH_LIMIT_BYTES) {
+          const actualHash = await computeSha256Hex(await blob.arrayBuffer()).catch(
+            () => undefined
+          );
+          if (actualHash) {
+            verified = actualHash === incoming.expectedSha256;
+          }
+        }
+
+        if (meta.mime.startsWith("image/") || meta.mime.startsWith("video/")) {
+          previewUrl = URL.createObjectURL(blob);
+        }
+
         this.triggerBrowserDownload(blob, meta.name);
       }
 
@@ -1222,6 +1255,8 @@ export class P2PFileEngine {
           progress: 100,
           speedBytesPerSec: 0,
           etaSeconds: 0,
+          verified,
+          previewUrl,
           completedAt: Date.now(),
         },
         true
