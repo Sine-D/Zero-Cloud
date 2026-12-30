@@ -17,6 +17,7 @@ import {
   registerUser,
   verifyAuthToken,
 } from "./auth.js";
+import { getOpenApiSpec, getSwaggerUiHtml } from "./openapi.js";
 
 interface PeerSession {
   roomId: string;
@@ -209,6 +210,19 @@ const httpServer = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && req.url === "/api/users/online") {
     sendJson(res, 200, { users: getOnlineUserList() });
+    return;
+  }
+
+  if (req.method === "GET" && req.url === "/openapi.json") {
+    const hostHeader = req.headers.host ?? `localhost:${PORT}`;
+    const proto = req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
+    sendJson(res, 200, getOpenApiSpec(`${proto}://${hostHeader}`));
+    return;
+  }
+
+  if (req.method === "GET" && (req.url === "/api-docs" || req.url === "/api-docs/")) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(getSwaggerUiHtml());
     return;
   }
 
