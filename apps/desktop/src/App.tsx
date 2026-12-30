@@ -343,12 +343,16 @@ export function App() {
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#07070b]/75 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-5">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow ring-1 ring-white/20">
-              <Radio className="h-4 w-4" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] p-1.5">
+              <img
+                src="/logo.png"
+                alt="Zero Cloud"
+                className="h-full w-full object-contain"
+              />
             </span>
             <div className="flex items-center gap-2">
               <span className="text-base font-semibold tracking-tight text-white">
-                ZeroCloud
+                Zero Cloud
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
                 <Laptop className="h-3 w-3 text-indigo-300" />
