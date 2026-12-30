@@ -203,8 +203,12 @@ export async function registerUser(
   }
 
   const users = await getUsersCollection();
+  const escapedUsername = cleanUsername.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const existing = await users.findOne({
-    $or: [{ email: cleanEmail }, { username: cleanUsername }],
+    $or: [
+      { email: cleanEmail },
+      { username: { $regex: `^${escapedUsername}$`, $options: "i" } },
+    ],
   });
   if (existing) {
     throw new Error(
@@ -256,4 +260,24 @@ export async function loginUser(
     email: found.email,
   };
   return { user, token: signAuthToken(user) };
+}
+
+export async function findUserByUsername(
+  username: string
+): Promise<PublicUser | null> {
+  const clean = username.trim().replace(/^@/, "");
+  if (!clean || !isMongoConfigured()) return null;
+
+  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const users = await getUsersCollection();
+  const found = await users.findOne({
+    username: { $regex: `^${escaped}$`, $options: "i" },
+  });
+
+  if (!found || !found._id) return null;
+  return {
+    userId: found._id.toHexString(),
+    username: found.username,
+    email: found.email,
+  };
 }
