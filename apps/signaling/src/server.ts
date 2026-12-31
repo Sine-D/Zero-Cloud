@@ -47,7 +47,10 @@ const aliveSockets = new WeakSet<WebSocket>();
 /**
  * Authenticated online user presence registry (userId -> { ws, user }).
  */
-const onlineUsers = new Map<string, { ws: WebSocket; user: OnlineUserSummary }>();
+const onlineUsers = new Map<
+  string,
+  { ws: WebSocket; user: OnlineUserSummary & { email?: string } }
+>();
 const socketToUserId = new WeakMap<WebSocket, string>();
 
 function getOnlineUserList(): OnlineUserSummary[] {
@@ -86,16 +89,20 @@ function sendSignaling(ws: WebSocket, message: SignalingMessage): void {
 function relayToRoomPeer(
   roomId: string,
   sender: WebSocket,
-  message: SignalingMessage
+  message: SignalingMessage,
+  targetPeerId?: string
 ): void {
   const roomPeers = rooms.get(roomId);
   if (!roomPeers) return;
 
   const serialized = serializeSignalingMessage(message);
   for (const client of roomPeers) {
-    if (client !== sender && client.readyState === WebSocket.OPEN) {
-      client.send(serialized);
+    if (client === sender || client.readyState !== WebSocket.OPEN) continue;
+    if (targetPeerId) {
+      const targetSession = peerSessions.get(client);
+      if (targetSession?.peerId !== targetPeerId) continue;
     }
+    client.send(serialized);
   }
 }
 
@@ -362,9 +369,10 @@ wss.on("connection", (ws) => {
         }
 
         removeOnlineUser(ws);
-        const user: OnlineUserSummary = {
+        const user: OnlineUserSummary & { email?: string } = {
           userId: payload.sub,
           username: payload.username,
+          email: payload.email,
         };
         onlineUsers.set(payload.sub, { ws, user });
         socketToUserId.set(ws, payload.sub);
@@ -392,7 +400,10 @@ wss.on("connection", (ws) => {
             .replace(/^@/, "")
             .toLowerCase();
           for (const entry of onlineUsers.values()) {
-            if (entry.user.username.toLowerCase() === cleanTarget) {
+            if (
+              entry.user.username.toLowerCase() === cleanTarget ||
+              entry.user.email?.toLowerCase() === cleanTarget
+            ) {
               targetEntry = entry;
               break;
             }
@@ -475,13 +486,17 @@ wss.on("connection", (ws) => {
         }
 
         let roomPeers = rooms.get(message.roomId);
-        if (roomPeers && roomPeers.size >= MAX_PEERS_PER_ROOM) {
+        if (
+          Number.isFinite(MAX_PEERS_PER_ROOM) &&
+          roomPeers &&
+          roomPeers.size >= MAX_PEERS_PER_ROOM
+        ) {
           sendSignaling(ws, {
             type: "error",
             code: "ROOM_FULL",
-            message: `Room "${message.roomId}" is full. Maximum ${MAX_PEERS_PER_ROOM} peers are permitted for 1-to-1 P2P transfers.`,
+            message: `Room "${message.roomId}" is full.`,
           });
-          ws.close(4003, "Room full (maximum 2 peers)");
+          ws.close(4003, "Room full");
           return;
         }
 
@@ -496,12 +511,20 @@ wss.on("connection", (ws) => {
           peerId: message.peerId,
         });
 
-        // Acknowledge join to the joining client
+        const existingPeerIds: string[] = [];
+        for (const client of roomPeers) {
+          if (client === ws) continue;
+          const s = peerSessions.get(client);
+          if (s) existingPeerIds.push(s.peerId);
+        }
+
+        // Acknowledge join to the joining client with existing peerIds in the room
         sendSignaling(ws, {
           type: "joined",
           roomId: message.roomId,
           peerId: message.peerId,
           peerCount: roomPeers.size,
+          peers: existingPeerIds,
         });
 
         // Notify the existing peer in the same room so WebRTC negotiation starts immediately
@@ -530,10 +553,15 @@ wss.on("connection", (ws) => {
           return;
         }
 
-        relayToRoomPeer(session.roomId, ws, {
-          ...message,
-          peerId: session.peerId,
-        });
+        relayToRoomPeer(
+          session.roomId,
+          ws,
+          {
+            ...message,
+            peerId: session.peerId,
+          },
+          message.targetPeerId
+        );
         return;
       }
 
