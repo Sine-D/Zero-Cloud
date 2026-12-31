@@ -33,6 +33,8 @@ export {
 export {
   OnlineUsersPanel,
   type OnlineUsersPanelProps,
+  type InvitedPeerStatus,
+  type InvitePeerState,
 } from "./OnlineUsersPanel";
 
 export {
