@@ -500,6 +500,15 @@ wss.on("connection", (ws) => {
         return;
       }
 
+      case "invite-accepted": {
+        relayToRoomPeer(message.roomId, ws, {
+          type: "invite-accepted",
+          roomId: message.roomId,
+          username: message.username,
+        });
+        return;
+      }
+
       case "join": {
         // Clean up previous room membership if this socket was already in another room
         const existing = peerSessions.get(ws);
