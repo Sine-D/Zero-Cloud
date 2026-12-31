@@ -79,6 +79,7 @@ export interface P2PEngineOptions {
   onStatusChange?: (status: PeerConnectionStatus, errorMessage?: string) => void;
   onTransfersChange?: (transfers: TransferProgressSnapshot[]) => void;
   onPeerEvent?: (event: "peer-joined" | "peer-left") => void;
+  onInviteAccepted?: (username: string, roomId: string) => void;
 }
 
 interface QueuedOutgoingFile {
@@ -549,6 +550,11 @@ export class P2PFileEngine {
         this.options.onPeerEvent?.("peer-joined");
         this.setStatus("connecting");
         await this.startAsOfferer();
+        return;
+      }
+
+      case "invite-accepted": {
+        this.options.onInviteAccepted?.(msg.username, msg.roomId);
         return;
       }
 
