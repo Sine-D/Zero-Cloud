@@ -240,6 +240,15 @@ export function TransferWorkspace() {
       onTransfersChange: (nextTransfers) => {
         setTransfers(nextTransfers);
       },
+      onInviteAccepted: (acceptedUsername) => {
+        setInvitedPeers((prev) =>
+          prev.map((p) =>
+            p.username.toLowerCase() === acceptedUsername.toLowerCase()
+              ? { ...p, state: "accepted" }
+              : p
+          )
+        );
+      },
     });
     engineRef.current = engine;
 
@@ -438,13 +447,30 @@ export function TransferWorkspace() {
     [roomId]
   );
 
+  const notifyInviteAccepted = useCallback(
+    (targetRoomId: string) => {
+      const ws = presenceWsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN && authUser) {
+        ws.send(
+          serializeSignalingMessage({
+            type: "invite-accepted",
+            roomId: targetRoomId,
+            username: authUser.username,
+          })
+        );
+      }
+    },
+    [authUser]
+  );
+
   const handleAcceptInvite = useCallback(() => {
     if (!pendingInvite) return;
     const targetRoomId = pendingInvite.roomId;
     setPendingInvite(null);
     setNotifications((prev) => prev.filter((n) => n.roomId !== targetRoomId));
+    notifyInviteAccepted(targetRoomId);
     joinOrStartRoom(targetRoomId, "receiver");
-  }, [pendingInvite, joinOrStartRoom]);
+  }, [pendingInvite, joinOrStartRoom, notifyInviteAccepted]);
 
   const handleAcceptNotification = useCallback(
     (item: IncomingInviteNotification) => {
@@ -452,9 +478,10 @@ export function TransferWorkspace() {
         prev?.roomId === item.roomId ? null : prev
       );
       setNotifications((prev) => prev.filter((n) => n.id !== item.id));
+      notifyInviteAccepted(item.roomId);
       joinOrStartRoom(item.roomId, "receiver");
     },
-    [joinOrStartRoom]
+    [joinOrStartRoom, notifyInviteAccepted]
   );
 
   const handleDeclineNotification = useCallback((id: string) => {
