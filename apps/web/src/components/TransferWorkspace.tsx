@@ -38,6 +38,7 @@ import {
   type AuthMode,
   type AuthUser,
   type IncomingInviteNotification,
+  type InvitedPeerStatus,
 } from "@p2p-share/ui";
 import {
   P2PFileEngine,
@@ -109,6 +110,7 @@ export function TransferWorkspace() {
     type: "success" | "error";
     message: string;
   } | null>(null);
+  const [invitedPeers, setInvitedPeers] = useState<InvitedPeerStatus[]>([]);
   const [notifications, setNotifications] = useState<
     IncomingInviteNotification[]
   >([]);
@@ -171,9 +173,24 @@ export function TransferWorkspace() {
           type: "success",
           message: `Invite sent to @${msg.targetUsername}!`,
         });
+        setInvitedPeers((prev) =>
+          prev.some(
+            (p) => p.username.toLowerCase() === msg.targetUsername.toLowerCase()
+          )
+            ? prev
+            : [...prev, { username: msg.targetUsername, state: "pending" }]
+        );
         if (engineRef.current?.getRoomId() !== msg.roomId) {
           joinOrStartRoom(msg.roomId, "sender");
         }
+      } else if (msg.type === "invite-accepted") {
+        setInvitedPeers((prev) =>
+          prev.map((p) =>
+            p.username.toLowerCase() === msg.username.toLowerCase()
+              ? { ...p, state: status === "connected" ? "connected" : "accepted" }
+              : p
+          )
+        );
       } else if (msg.type === "error") {
         setInviteFeedback({
           type: "error",
@@ -201,6 +218,17 @@ export function TransferWorkspace() {
       }
     };
   }, [authToken, authUser]);
+
+  // Promote accepted peers to "connected" once WebRTC DataChannel opens
+  useEffect(() => {
+    if (status === "connected") {
+      setInvitedPeers((prev) =>
+        prev.map((p) =>
+          p.state === "accepted" ? { ...p, state: "connected" } : p
+        )
+      );
+    }
+  }, [status]);
 
   // Instantiate P2P engine once per client lifecycle
   useEffect(() => {
@@ -258,10 +286,22 @@ export function TransferWorkspace() {
     joinOrStartRoom(newRoomId, "sender");
   }, [joinOrStartRoom]);
 
+  const handleCheckUser = useCallback(async (identifier: string) => {
+    const res = await fetch(
+      `${getSignalingHttpBase()}/api/users/check?identifier=${encodeURIComponent(identifier)}`
+    );
+    return (await res.json()) as {
+      status: "online" | "offline" | "not_found";
+      username?: string;
+    };
+  }, []);
+
   const handleLeaveRoom = useCallback(() => {
     engineRef.current?.disconnect();
     setRoomId(null);
     setTransfers([]);
+    setInvitedPeers([]);
+    setInviteFeedback(null);
     router.replace("/", { scroll: false });
   }, [router]);
 
@@ -586,10 +626,11 @@ export function TransferWorkspace() {
               />
             </div>
 
-            {/* Private Send by @username (shown when signed in) */}
+            {/* Private Send by @username or email (shown when signed in) */}
             {authUser ? (
               <div className="mx-auto max-w-4xl">
                 <OnlineUsersPanel
+                  onCheckUser={handleCheckUser}
                   inviteFeedback={inviteFeedback}
                   onSendDirectInvite={handleSendDirectInvite}
                 />
@@ -667,6 +708,8 @@ export function TransferWorkspace() {
               {authUser ? (
                 <div className="lg:col-span-5">
                   <OnlineUsersPanel
+                    onCheckUser={handleCheckUser}
+                    invitedPeers={invitedPeers}
                     inviteFeedback={inviteFeedback}
                     onSendDirectInvite={handleSendDirectInvite}
                   />
