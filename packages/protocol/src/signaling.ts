@@ -35,6 +35,7 @@ export interface JoinedSignalingMessage {
   roomId: string;
   peerId: string;
   peerCount: number;
+  peers?: string[];
 }
 
 export interface PeerJoinedSignalingMessage {
@@ -54,6 +55,7 @@ export interface OfferSignalingMessage {
   roomId: string;
   sdp: SessionDescriptionPayload;
   peerId?: string;
+  targetPeerId?: string;
 }
 
 export interface AnswerSignalingMessage {
@@ -61,6 +63,7 @@ export interface AnswerSignalingMessage {
   roomId: string;
   sdp: SessionDescriptionPayload;
   peerId?: string;
+  targetPeerId?: string;
 }
 
 export interface IceCandidateSignalingMessage {
@@ -68,6 +71,7 @@ export interface IceCandidateSignalingMessage {
   roomId: string;
   candidate: IceCandidatePayload;
   peerId?: string;
+  targetPeerId?: string;
 }
 
 export interface ErrorSignalingMessage {
@@ -226,6 +230,9 @@ export function parseSignalingMessage(raw: string): SignalingMessage | null {
         roomId: parsed.roomId,
         peerId: parsed.peerId,
         peerCount: parsed.peerCount,
+        peers: Array.isArray(parsed.peers)
+          ? parsed.peers.filter((p): p is string => typeof p === "string")
+          : undefined,
       };
 
     case "peer-joined":
@@ -255,6 +262,10 @@ export function parseSignalingMessage(raw: string): SignalingMessage | null {
         roomId: parsed.roomId,
         sdp: parsed.sdp,
         peerId: typeof parsed.peerId === "string" ? parsed.peerId : undefined,
+        targetPeerId:
+          typeof parsed.targetPeerId === "string"
+            ? parsed.targetPeerId
+            : undefined,
       };
 
     case "answer":
@@ -266,6 +277,10 @@ export function parseSignalingMessage(raw: string): SignalingMessage | null {
         roomId: parsed.roomId,
         sdp: parsed.sdp,
         peerId: typeof parsed.peerId === "string" ? parsed.peerId : undefined,
+        targetPeerId:
+          typeof parsed.targetPeerId === "string"
+            ? parsed.targetPeerId
+            : undefined,
       };
 
     case "ice-candidate":
@@ -277,6 +292,10 @@ export function parseSignalingMessage(raw: string): SignalingMessage | null {
         roomId: parsed.roomId,
         candidate: parsed.candidate,
         peerId: typeof parsed.peerId === "string" ? parsed.peerId : undefined,
+        targetPeerId:
+          typeof parsed.targetPeerId === "string"
+            ? parsed.targetPeerId
+            : undefined,
       };
 
     case "error":

@@ -15,8 +15,8 @@ export const MAX_BUFFERED_AMOUNT = 16 * 1024 * 1024;
 /** Warn users on fallback browsers (no File System Access API) above 500 MB */
 export const FALLBACK_BLOB_WARNING_BYTES = 500 * 1024 * 1024;
 
-/** Strict 1-to-1 P2P room capacity */
-export const MAX_PEERS_PER_ROOM = 2;
+/** Unlimited P2P room capacity for 1-to-Many Swarm transfers */
+export const MAX_PEERS_PER_ROOM = Number.POSITIVE_INFINITY;
 
 /** Maximum allowed signaling JSON frame payload (64 KB) */
 export const MAX_SIGNALING_PAYLOAD_BYTES = 64 * 1024;
