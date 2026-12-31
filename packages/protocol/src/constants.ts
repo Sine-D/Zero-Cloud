@@ -24,10 +24,13 @@ export const MAX_SIGNALING_PAYLOAD_BYTES = 64 * 1024;
 /** Ordered, reliable WebRTC DataChannel label */
 export const DATA_CHANNEL_LABEL = "p2p-file-stream";
 
-/** Public Google STUN servers for NAT traversal */
+/** Public STUN servers for NAT traversal */
 export const DEFAULT_STUN_SERVERS = [
   "stun:stun.l.google.com:19302",
   "stun:stun1.l.google.com:19302",
+  "stun:stun2.l.google.com:19302",
+  "stun:stun.cloudflare.com:3478",
+  "stun:global.stun.twilio.com:3478",
 ] as const;
 
 /** Allowed room identifier format (4-64 URL-safe characters) */
