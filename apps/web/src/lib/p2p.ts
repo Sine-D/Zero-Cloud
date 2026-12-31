@@ -709,7 +709,9 @@ export class P2PFileEngine {
 
   private async handleRemoteAnswer(sdp: SessionDescriptionPayload): Promise<void> {
     const pc = this.pc;
-    if (!pc) return;
+    if (!pc || pc.signalingState !== "have-local-offer") {
+      return;
+    }
 
     try {
       await pc.setRemoteDescription(sdp);
