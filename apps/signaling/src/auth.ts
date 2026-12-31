@@ -263,15 +263,18 @@ export async function loginUser(
 }
 
 export async function findUserByUsername(
-  username: string
+  identifier: string
 ): Promise<PublicUser | null> {
-  const clean = username.trim().replace(/^@/, "");
+  const clean = identifier.trim().replace(/^@/, "");
   if (!clean || !isMongoConfigured()) return null;
 
   const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const users = await getUsersCollection();
   const found = await users.findOne({
-    username: { $regex: `^${escaped}$`, $options: "i" },
+    $or: [
+      { email: clean.toLowerCase() },
+      { username: { $regex: `^${escaped}$`, $options: "i" } },
+    ],
   });
 
   if (!found || !found._id) return null;
