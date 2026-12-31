@@ -123,6 +123,12 @@ export interface InviteReceivedSignalingMessage {
   roomId: string;
 }
 
+export interface InviteAcceptedSignalingMessage {
+  type: "invite-accepted";
+  username: string;
+  roomId: string;
+}
+
 export type RelayedSignalingMessage =
   | OfferSignalingMessage
   | AnswerSignalingMessage
@@ -143,7 +149,8 @@ export type SignalingMessage =
   | OnlineUsersSignalingMessage
   | SendInviteSignalingMessage
   | InviteSentSignalingMessage
-  | InviteReceivedSignalingMessage;
+  | InviteReceivedSignalingMessage
+  | InviteAcceptedSignalingMessage;
 
 export function isValidRoomId(value: unknown): value is string {
   return typeof value === "string" && ROOM_ID_REGEX.test(value);
@@ -379,6 +386,19 @@ export function parseSignalingMessage(raw: string): SignalingMessage | null {
         type: "invite-received",
         fromUserId: parsed.fromUserId,
         fromUsername: parsed.fromUsername,
+        roomId: parsed.roomId,
+      };
+
+    case "invite-accepted":
+      if (
+        typeof parsed.username !== "string" ||
+        !isValidRoomId(parsed.roomId)
+      ) {
+        return null;
+      }
+      return {
+        type: "invite-accepted",
+        username: parsed.username,
         roomId: parsed.roomId,
       };
 
