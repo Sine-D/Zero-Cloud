@@ -367,18 +367,27 @@ export function TransferWorkspace() {
   }, []);
 
   const handleSendDirectInvite = useCallback(
-    (targetUsername: string) => {
+    (rawTargets: string) => {
       setInviteFeedback(null);
+      const targets = rawTargets
+        .split(/[\s,]+/)
+        .map((t) => t.trim().replace(/^@/, ""))
+        .filter(Boolean);
+
+      if (targets.length === 0) return;
+
       const targetRoomId = roomId ?? generateRoomId();
       const ws = presenceWsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(
-          serializeSignalingMessage({
-            type: "send-invite",
-            targetUsername,
-            roomId: targetRoomId,
-          })
-        );
+        for (const targetUsername of targets) {
+          ws.send(
+            serializeSignalingMessage({
+              type: "send-invite",
+              targetUsername,
+              roomId: targetRoomId,
+            })
+          );
+        }
       } else {
         setInviteFeedback({
           type: "error",
