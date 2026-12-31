@@ -258,6 +258,38 @@ const httpServer = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === "GET" && req.url?.startsWith("/api/users/check")) {
+    const urlObj = new URL(req.url, "http://localhost");
+    const raw = (urlObj.searchParams.get("identifier") ?? "")
+      .trim()
+      .replace(/^@/, "")
+      .toLowerCase();
+    if (!raw) {
+      sendJson(res, 400, { status: "not_found", error: "Identifier required" });
+      return;
+    }
+
+    for (const entry of onlineUsers.values()) {
+      if (
+        entry.user.username.toLowerCase() === raw ||
+        entry.user.email?.toLowerCase() === raw
+      ) {
+        sendJson(res, 200, {
+          status: "online",
+          username: entry.user.username,
+        });
+        return;
+      }
+    }
+
+    const dbUser = await findUserByUsername(raw).catch(() => null);
+    sendJson(res, 200, {
+      status: dbUser ? "offline" : "not_found",
+      username: dbUser?.username,
+    });
+    return;
+  }
+
   if (req.method === "GET" && req.url === "/openapi.json") {
     const hostHeader = req.headers.host ?? `localhost:${PORT}`;
     const proto = req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
@@ -533,6 +565,17 @@ wss.on("connection", (ws) => {
           roomId: message.roomId,
           peerId: message.peerId,
         });
+
+        // If this joining socket is an authenticated user, notify the room that they accepted
+        const authedUserId = socketToUserId.get(ws);
+        const authedEntry = authedUserId ? onlineUsers.get(authedUserId) : undefined;
+        if (authedEntry) {
+          relayToRoomPeer(message.roomId, ws, {
+            type: "invite-accepted",
+            roomId: message.roomId,
+            username: authedEntry.user.username,
+          });
+        }
 
         console.log(
           `[signaling] Peer "${message.peerId}" joined room "${message.roomId}" (${roomPeers.size}/${MAX_PEERS_PER_ROOM} peers)`
