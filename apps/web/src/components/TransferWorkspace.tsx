@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import {
   ArrowRight,
   Download,
@@ -170,6 +171,7 @@ export function TransferWorkspace() {
       const msg = parseSignalingMessage(event.data);
       if (!msg) return;
       if (msg.type === "invite-sent") {
+        toast.success(`Invite sent to @${msg.targetUsername}`);
         setInviteFeedback({
           type: "success",
           message: `Invite sent to @${msg.targetUsername}!`,
@@ -198,6 +200,7 @@ export function TransferWorkspace() {
           message: msg.message,
         });
       } else if (msg.type === "invite-received") {
+        toast.info(`@${msg.fromUsername} wants to send you files`);
         setPendingInvite(msg);
         setNotifications((prev) => [
           {
@@ -237,6 +240,11 @@ export function TransferWorkspace() {
       onStatusChange: (nextStatus, nextError) => {
         setStatus(nextStatus);
         setErrorMessage(nextError);
+        if (nextStatus === "connected") {
+          toast.success("Direct P2P connection established");
+        } else if (nextStatus === "error" && nextError) {
+          toast.error(nextError);
+        }
       },
       onTransfersChange: (nextTransfers) => {
         setTransfers(nextTransfers);
@@ -351,6 +359,7 @@ export function TransferWorkspace() {
     a.href = url;
     a.download = `zerocloud-telemetry-${Date.now()}.csv`;
     a.click();
+    toast.success("Telemetry CSV exported");
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }, []);
 
