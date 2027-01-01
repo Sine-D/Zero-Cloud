@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
+  Download,
   Radio,
   ShieldCheck,
   Trash2,
@@ -339,6 +340,18 @@ export function TransferWorkspace() {
 
   const handleClearCompleted = useCallback(() => {
     engineRef.current?.clearCompletedTransfers();
+  }, []);
+
+  const handleExportTelemetry = useCallback(() => {
+    const csv = engineRef.current?.exportTelemetryCsv();
+    if (!csv) return;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `zerocloud-telemetry-${Date.now()}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   }, []);
 
   const openAuthModal = useCallback((mode: AuthMode) => {
@@ -787,16 +800,28 @@ export function TransferWorkspace() {
                     </span>
                   </div>
 
-                  {hasCompletedTransfers ? (
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={handleClearCompleted}
-                      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-200"
+                      onClick={handleExportTelemetry}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs font-medium text-zinc-300 transition-colors hover:bg-white/[0.08] hover:text-white"
+                      title="Export real-time throughput & RAM telemetry CSV for research benchmarks"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Clear finished
+                      <Download className="h-3.5 w-3.5" />
+                      Export Telemetry CSV
                     </button>
-                  ) : null}
+
+                    {hasCompletedTransfers ? (
+                      <button
+                        type="button"
+                        onClick={handleClearCompleted}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-200"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Clear finished
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="space-y-3">
