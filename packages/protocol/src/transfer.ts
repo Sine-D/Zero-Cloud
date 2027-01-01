@@ -21,6 +21,7 @@ export interface TransferMetaMessage {
 export interface TransferAcceptMessage {
   type: "accept";
   id: string;
+  offset?: number;
 }
 
 export interface TransferDoneMessage {
@@ -179,6 +180,12 @@ export function parseDataChannelControlMessage(
       return {
         type: "accept",
         id: parsed.id,
+        offset:
+          typeof parsed.offset === "number" &&
+          Number.isFinite(parsed.offset) &&
+          parsed.offset >= 0
+            ? parsed.offset
+            : undefined,
       };
 
     case "done":
