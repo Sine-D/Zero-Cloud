@@ -137,6 +137,8 @@ export class P2PFileEngine {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private pc: RTCPeerConnection | null = null;
   private dataChannel: RTCDataChannel | null = null;
+  private stripeChannels: RTCDataChannel[] = [];
+  private stripeCursor = 0;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
 
   private roomId: string | null = null;
@@ -148,9 +150,13 @@ export class P2PFileEngine {
   private activeOutgoing: QueuedOutgoingFile | null = null;
   private pendingAcceptResolvers = new Map<
     string,
-    { resolve: () => void; reject: (reason: Error) => void }
+    { resolve: (offset: number) => void; reject: (reason: Error) => void }
   >();
   private isProcessingQueue = false;
+  private readonly telemetrySamples: string[] = [
+    "timestamp_ms,transfer_id,direction,bytes_transferred,speed_mbps,buffered_amount_bytes,js_heap_mb",
+  ];
+  private lastTelemetryAt = 0;
 
   private readonly incomingContexts = new Map<string, IncomingTransferContext>();
   private currentIncomingId: string | null = null;
@@ -180,6 +186,34 @@ export class P2PFileEngine {
 
   public getTransfers(): TransferProgressSnapshot[] {
     return Array.from(this.transfers.values());
+  }
+
+  public exportTelemetryCsv(): string {
+    return this.telemetrySamples.join("\n");
+  }
+
+  private recordTelemetry(
+    transferId: string,
+    direction: "send" | "receive",
+    bytesTransferred: number,
+    speedBytesPerSec: number
+  ): void {
+    const now = performance.now();
+    if (now - this.lastTelemetryAt < 250) return;
+    this.lastTelemetryAt = now;
+
+    const speedMbps = (speedBytesPerSec / (1024 * 1024)).toFixed(2);
+    const buffered = this.dataChannel?.bufferedAmount ?? 0;
+    const perfMem = (
+      performance as Performance & { memory?: { usedJSHeapSize: number } }
+    ).memory;
+    const heapMb = perfMem
+      ? (perfMem.usedJSHeapSize / (1024 * 1024)).toFixed(2)
+      : "0.00";
+
+    this.telemetrySamples.push(
+      `${Math.round(now)},${transferId},${direction},${bytesTransferred},${speedMbps},${buffered},${heapMb}`
+    );
   }
 
   /**
@@ -649,7 +683,11 @@ export class P2PFileEngine {
     };
 
     pc.ondatachannel = (event) => {
-      this.attachDataChannel(event.channel);
+      if (event.channel.label === DATA_CHANNEL_LABEL) {
+        this.attachDataChannel(event.channel);
+      } else if (event.channel.label.startsWith(`${DATA_CHANNEL_LABEL}-stripe-`)) {
+        this.attachStripeChannel(event.channel);
+      }
     };
 
     return pc;
@@ -663,6 +701,15 @@ export class P2PFileEngine {
       ordered: true,
     });
     this.attachDataChannel(channel);
+
+    // Open 2 parallel stripe DataChannels for multi-channel WAN throughput
+    this.stripeChannels = [];
+    for (let i = 1; i <= 2; i++) {
+      const stripe = pc.createDataChannel(`${DATA_CHANNEL_LABEL}-stripe-${i}`, {
+        ordered: true,
+      });
+      this.attachStripeChannel(stripe);
+    }
 
     try {
       const offer = await pc.createOffer();
@@ -767,6 +814,33 @@ export class P2PFileEngine {
   // DataChannel Wiring & Backpressure File Streaming
   // ---------------------------------------------------------------------------
 
+  private attachStripeChannel(channel: RTCDataChannel): void {
+    channel.binaryType = "arraybuffer";
+    channel.bufferedAmountLowThreshold = BUFFERED_AMOUNT_LOW_THRESHOLD;
+    this.stripeChannels.push(channel);
+
+    channel.onmessage = (event: MessageEvent<unknown>) => {
+      if (event.data instanceof ArrayBuffer) {
+        this.handleBinaryChunk(event.data);
+      }
+    };
+
+    channel.onclose = () => {
+      this.stripeChannels = this.stripeChannels.filter((c) => c !== channel);
+    };
+  }
+
+  private pickSendChannel(primary: RTCDataChannel): RTCDataChannel {
+    const openPool = [
+      primary,
+      ...this.stripeChannels.filter((c) => c.readyState === "open"),
+    ];
+    if (openPool.length <= 1) return primary;
+    const chosen = openPool[this.stripeCursor % openPool.length]!;
+    this.stripeCursor = (this.stripeCursor + 1) % openPool.length;
+    return chosen;
+  }
+
   private attachDataChannel(channel: RTCDataChannel): void {
     channel.binaryType = "arraybuffer";
     channel.bufferedAmountLowThreshold = BUFFERED_AMOUNT_LOW_THRESHOLD;
@@ -867,9 +941,12 @@ export class P2PFileEngine {
       await acceptPromise;
       if (signal.aborted) return;
 
+      const resumeOffset = await acceptPromise;
+      if (signal.aborted) return;
+
       const startedPerf = performance.now();
       let lastSampleTime = startedPerf;
-      let lastSampleBytes = 0;
+      let lastSampleBytes = resumeOffset;
       let smoothedSpeed = 0;
 
       this.updateTransfer(
@@ -881,8 +958,10 @@ export class P2PFileEngine {
         true
       );
 
-      // Step 2: Stream sequential 64KB binary chunks via File.slice() with backpressure control
-      let offset = 0;
+      // Step 2: Stream sequential chunks via File.slice() with Adaptive Chunk Sizing & Multi-Channel Striping
+      let offset = Math.min(resumeOffset, file.size);
+      let adaptiveChunkSize = DEFAULT_CHUNK_SIZE; // Starts at 256 KB, scales 64KB <-> 512KB
+
       while (offset < file.size) {
         if (signal.aborted) {
           return;
@@ -898,23 +977,30 @@ export class P2PFileEngine {
           throw new Error("P2P DataChannel disconnected during transfer.");
         }
 
+        const sendChannel = this.pickSendChannel(channel);
+
         // Critical Backpressure Control:
-        // Pause reading & sending when bufferedAmount exceeds 4MB, resume at <= 512KB
-        if (channel.bufferedAmount > MAX_BUFFERED_AMOUNT) {
-          await this.waitForBufferedAmountLow(channel, signal);
+        // Pause reading & sending when bufferedAmount exceeds 16MB, resume at <= 4MB
+        if (sendChannel.bufferedAmount > MAX_BUFFERED_AMOUNT) {
+          adaptiveChunkSize = 64 * 1024; // Scale down on congestion
+          await this.waitForBufferedAmountLow(sendChannel, signal);
           if (signal.aborted) return;
+        } else if (sendChannel.bufferedAmount < BUFFERED_AMOUNT_LOW_THRESHOLD / 2) {
+          adaptiveChunkSize = 512 * 1024; // Scale up on fast uncongested links
+        } else {
+          adaptiveChunkSize = DEFAULT_CHUNK_SIZE;
         }
 
-        const sliceEnd = Math.min(offset + DEFAULT_CHUNK_SIZE, file.size);
+        const sliceEnd = Math.min(offset + adaptiveChunkSize, file.size);
         const chunkBuffer = await file.slice(offset, sliceEnd).arrayBuffer();
         if (signal.aborted) {
           return;
         }
-        if (channel.readyState !== "open") {
+        if (sendChannel.readyState !== "open") {
           throw new Error("P2P DataChannel closed while streaming chunk.");
         }
 
-        channel.send(chunkBuffer);
+        sendChannel.send(chunkBuffer);
         offset = sliceEnd;
 
         const now = performance.now();
@@ -934,6 +1020,8 @@ export class P2PFileEngine {
         const remainingBytes = file.size - offset;
         const etaSeconds =
           smoothedSpeed > 0 ? remainingBytes / smoothedSpeed : null;
+
+        this.recordTelemetry(id, "send", offset, smoothedSpeed);
 
         this.updateTransfer(
           id,
@@ -1060,8 +1148,8 @@ export class P2PFileEngine {
     });
   }
 
-  private waitForReceiverAccept(id: string, signal: AbortSignal): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
+  private waitForReceiverAccept(id: string, signal: AbortSignal): Promise<number> {
+    return new Promise<number>((resolve, reject) => {
       if (signal.aborted) {
         reject(new Error("Transfer cancelled."));
         return;
@@ -1075,9 +1163,9 @@ export class P2PFileEngine {
       signal.addEventListener("abort", onAbort, { once: true });
 
       this.pendingAcceptResolvers.set(id, {
-        resolve: () => {
+        resolve: (offset: number) => {
           signal.removeEventListener("abort", onAbort);
-          resolve();
+          resolve(offset);
         },
         reject: (err) => {
           signal.removeEventListener("abort", onAbort);
@@ -1105,7 +1193,7 @@ export class P2PFileEngine {
         const pending = this.pendingAcceptResolvers.get(control.id);
         if (pending) {
           this.pendingAcceptResolvers.delete(control.id);
-          pending.resolve();
+          pending.resolve(control.offset ?? 0);
         }
         return;
       }
